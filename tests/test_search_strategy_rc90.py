@@ -401,7 +401,9 @@ def test_offline_legacy_ids_are_not_paced():
 def _digest_result():
     from src.weekly_report.production_runner import ProductionRunStatus
 
-    block = lambda title: SimpleNamespace(headline=title)  # noqa: E731
+    block = lambda title: SimpleNamespace(  # noqa: E731
+        headline=title, metadata=SimpleNamespace(source_url=f"https://news.example.com/{title}")
+    )
     sections = (
         SimpleNamespace(category="技術新知", events=(block("新號誌試驗"), block("車載軌道檢測"))),
         SimpleNamespace(category="事故及安全事件", events=(block("出軌"),)),
@@ -434,7 +436,8 @@ def test_the_digest_lists_sections_titles_stage_times_and_rate_limits():
     assert lines[0] == DIGEST_BEGIN and lines[-1] == DIGEST_END
     assert "status=SUCCESS_WITH_TECHNICAL_GAPS period=2026-11-16..2026-11-22 mode=FORMAL" in lines
     assert ("report_items=3 | 技術新知=2 事故及安全事件=1 營運動態=0 機電標案及採購動態=0 規範及標準動態=0") in lines
-    assert "  1. 新號誌試驗" in lines and "  2. 車載軌道檢測" in lines
+    assert "  1. 新號誌試驗 | https://news.example.com/新號誌試驗" in lines
+    assert "  2. 車載軌道檢測 | https://news.example.com/車載軌道檢測" in lines
     assert "stage_minutes: Search=23.0 Evidence=60.0 total=140.0" in lines
     assert "search_429: retried=11 failed_after_retry=2" in lines
     assert "maiagent: attempts=1404 ok=1400 failed=HTTP_429=3,TIMEOUT=1 by_stage=Evidence=904,Scope=500" in lines
@@ -506,3 +509,244 @@ def test_maiagent_attempts_from_parallel_workers_are_all_counted():
             for _, outcome in outcomes:
                 outcome()
     assert trace.maiagent_attempts() == {"Evidence": {"OK": 300}}
+
+
+# --- MaiAgent attempts keep their stage in the worker threads (user instruction 2026-11-30) ------
+
+_OK_BODY = b'{"content": "{\\"ok\\": 1}"}'
+
+
+class _MaiAgentEvidence(FormalEvidenceService):
+    """Evidence whose every candidate makes one MaiAgent call through the one call path."""
+
+    def evaluate(self, candidate):
+        from src.weekly_report.maiagent_transport import MaiAgentHttpResponse, request_maiagent_proposal
+
+        request_maiagent_proposal(lambda *a, **k: MaiAgentHttpResponse(200, _OK_BODY), "https://maiagent.example/e",
+                                  headers={}, body=b"{}", timeout_seconds=1)
+        time.sleep(random.Random(candidate.title).uniform(0, 0.002))
+        return super().evaluate(candidate)
+
+
+class _MaiAgentScope(RecordingScopeClassifier):
+    def classify(self, evidence, *, candidate_title="", monitored_check=None):
+        from src.weekly_report.maiagent_transport import MaiAgentHttpResponse, request_maiagent_proposal
+
+        request_maiagent_proposal(lambda *a, **k: MaiAgentHttpResponse(200, _OK_BODY), "https://maiagent.example/s",
+                                  headers={}, body=b"{}", timeout_seconds=1)
+        time.sleep(random.Random(candidate_title).uniform(0, 0.002))
+        return super().classify(evidence, candidate_title=candidate_title, monitored_check=monitored_check)
+
+
+def test_three_workers_record_maiagent_calls_under_evidence_and_scope():
+    from src.weekly_report.debug_service import ExecutionTrace, execution_trace
+
+    registry = RegionRegistry.from_file()
+    trace = ExecutionTrace(sink=lambda line: None)
+    app = FixtureReportApplication(
+        registry,
+        FixturePlanner(registry, _fixture_plan()),
+        SearchExecutor({SearchProviderId.GOOGLE_NEWS_RSS: LinkProvider(60)}),
+        None,
+        _MaiAgentEvidence(),
+        scope_classifier=_MaiAgentScope(),
+        temporal_rule=RecordingTemporalRule(default_date=date(2026, 9, 18)),
+        event_identity=RecordingEventIdentity(),
+        classifier=RecordingClassifier(),
+        report_workflow=RecordingDownstreamWorkflow(reportable=True),
+        ordering=RecordingOrdering(),
+        report_service=RecordingReportService(),
+        sleep=lambda seconds: None,
+        candidate_stage_workers=3,
+    )
+    with execution_trace(trace):
+        result = app.run("selected")
+    attempts = trace.maiagent_attempts()
+    # Every call is attributed to the stage that made it: none to "Other"
+    # (no stage) and none to the stage before.
+    assert set(attempts) == {"Evidence", "Scope"}
+    assert attempts["Evidence"] == {"OK": len(result.evidence_results)} and len(result.evidence_results) == 60
+    assert attempts["Scope"] == {"OK": len(result.scope_results)} and result.scope_results
+
+
+def test_the_stage_is_read_where_the_worker_runs():
+    # The worker's context is a copy taken when the stage was entered.
+    from src.weekly_report.debug_service import ExecutionTrace, execution_trace, observe_maiagent_attempt, observe_stage
+
+    trace = ExecutionTrace(sink=lambda line: None)
+    with execution_trace(trace):
+        with observe_stage("Evidence", 10):
+            with _in_candidate_order(lambda _: observe_maiagent_attempt("OK"), list(range(10)), 3) as outcomes:
+                for _, outcome in outcomes:
+                    outcome()
+        with observe_stage("Scope", 10):
+            with _in_candidate_order(lambda _: observe_maiagent_attempt("HTTP_429"), list(range(10)), 3) as outcomes:
+                for _, outcome in outcomes:
+                    outcome()
+    assert trace.maiagent_attempts() == {"Evidence": {"OK": 10}, "Scope": {"HTTP_429": 10}}
+
+
+# --- One publisher request per site at a time; other sites in parallel ---------------------------
+
+
+def test_one_request_per_site_at_a_time():
+    from src.weekly_report.evidence_service import _PerSiteSerialFetcher
+
+    lock, active, peak = threading.Lock(), {}, {}
+
+    def fetcher(url):
+        site = url.split("/")[2].removeprefix("www.").removeprefix("m.")
+        with lock:
+            active[site] = active.get(site, 0) + 1
+            peak[site] = max(peak.get(site, 0), active[site])
+        time.sleep(0.003)
+        with lock:
+            active[site] -= 1
+        return url
+
+    wrapped = _PerSiteSerialFetcher(fetcher)
+    urls = [f"https://{prefix}example.com/a{i}" for i in range(6) for prefix in ("", "www.", "m.")]
+    with _in_candidate_order(wrapped, urls, 3) as outcomes:
+        assert [outcome() for _, outcome in outcomes] == urls  # the same results, in order
+    # www. and m. are the same site (RC-87's notion of a site): one at a time.
+    assert peak == {"example.com": 1}
+
+
+def test_different_sites_run_in_parallel():
+    from src.weekly_report.evidence_service import _PerSiteSerialFetcher
+
+    # Each fetch waits until the other site's fetch is also in flight; a
+    # limiter that serialized across sites would time the barrier out.
+    barrier = threading.Barrier(2, timeout=5)
+
+    def fetcher(url):
+        barrier.wait()
+        return url
+
+    wrapped = _PerSiteSerialFetcher(fetcher)
+    with _in_candidate_order(wrapped, ["https://a.example/1", "https://b.example/1"], 3) as outcomes:
+        assert [outcome() for _, outcome in outcomes] == ["https://a.example/1", "https://b.example/1"]
+
+
+def test_the_limiter_releases_after_a_failed_fetch_and_keeps_the_error():
+    from src.weekly_report.evidence_service import _PerSiteSerialFetcher
+
+    def fetcher(url):
+        raise OSError("blocked")
+
+    wrapped = _PerSiteSerialFetcher(fetcher)
+    for _ in range(3):  # a failure must not leave the site locked
+        with pytest.raises(OSError, match="blocked"):
+            wrapped("https://a.example/1")
+
+
+def test_evidence_service_serializes_every_fetcher_it_is_given():
+    from src.weekly_report.contracts import CanonicalCandidate
+    from src.weekly_report.evidence_service import EvidenceService, _PerSiteSerialFetcher
+
+    lock, active, peak = threading.Lock(), [0], [0]
+
+    def fetcher(url):
+        with lock:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        time.sleep(0.003)
+        with lock:
+            active[0] -= 1
+        raise OSError("blocked")  # a deterministic FETCH_TRANSPORT rejection
+
+    service = EvidenceService(fetcher)
+    assert isinstance(service._fetcher, _PerSiteSerialFetcher)
+    candidates = [CanonicalCandidate(f"C{i}", f"Metro news {i}", f"https://news.example.com/a{i}", "Example")
+                  for i in range(9)]
+    with _in_candidate_order(service.evaluate, candidates, 3) as outcomes:
+        results = [outcome() for _, outcome in outcomes]
+    assert [r.candidate_id for r in results] == [f"C{i}" for i in range(9)]
+    assert all(r.state.value == "EVIDENCE_REJECTED" for r in results)
+    assert peak[0] == 1
+
+
+# --- The worker check against Run 45641734970 ---------------------------------------------------
+
+_BASELINE_SIGNATURES = {
+    "EventIdentity:BATCH:TRANSIENT_FAILURE_AFTER_RETRY:TIMEOUT": 1,
+    "EventIdentity:GROUP:PROPOSAL_CONTRACT_VIOLATION:DUPLICATE_MEMBERSHIP": 3,
+    "Evidence:SUBJECT:TRANSIENT_FAILURE_AFTER_RETRY:LINK_RESOLUTION_ARTICLE_PAGE_HTTP_429": 10,
+    "Scope:SUBJECT:PROPOSAL_CONTRACT_VIOLATION:ENDPOINT_LABEL": 8,
+}
+
+
+def _check_result(**override):
+    from src.weekly_report.production_runner import ProductionRunStatus
+
+    values = dict(
+        status=ProductionRunStatus.SUCCESS_WITH_TECHNICAL_GAPS,
+        period_start=date(2026, 11, 16), period_end=date(2026, 11, 22), final_report=None,
+        search_rate_limit_retries=0, search_failure_class_distribution={"RATE_LIMIT": 9},
+        stage_counts={"normalized_candidates": 536, "technical_gaps_evidence": 10, "technical_gaps_scope": 18,
+                      "technical_gaps_eventidentity": 4},
+        evidence_http_status_distribution={"307": 1, "401": 1, "403": 39, "404": 1, "429": 1},
+        technical_gap_signature_distribution=dict(_BASELINE_SIGNATURES),
+    )
+    values.update(override)
+    return SimpleNamespace(**values)
+
+
+def test_the_worker_check_reproduces_the_45641734970_baseline():
+    from src.weekly_report.run_digest import WORKER_CHECK_LIMITS, worker_check_values
+
+    values = worker_check_values(_check_result())
+    assert values == {
+        "candidates": 536, "evidence_http_429": 1, "evidence_http_403": 39, "maiagent_failed_after_retry": 1,
+        # All 10 Evidence gaps of that run were Google link resolutions: listed, not judged.
+        "evidence_gaps": 0, "scope_gaps": 18, "link_resolution_gaps": 10,
+    }
+    per100 = {label: values[label] * 100 / 536 for label, _limit, _base in WORKER_CHECK_LIMITS}
+    assert round(per100["evidence_http_429"], 2) == 0.19 and round(per100["evidence_http_403"], 1) == 7.3
+    assert round(per100["maiagent_failed_after_retry"], 2) == 0.19 and round(per100["scope_gaps"], 2) == 3.36
+    assert all(per100[label] <= limit for label, limit, _base in WORKER_CHECK_LIMITS)  # the baseline is within
+
+
+def test_the_limits_are_the_user_decision():
+    from src.weekly_report.run_digest import WORKER_CHECK_BASELINE_CANDIDATES, WORKER_CHECK_LIMITS
+
+    assert WORKER_CHECK_BASELINE_CANDIDATES == 536
+    assert {label: limit for label, limit, _ in WORKER_CHECK_LIMITS} == {
+        "evidence_http_429": 1.0, "evidence_http_403": 11.0, "maiagent_failed_after_retry": 0.5,
+        "evidence_gaps": 3.7, "scope_gaps": 6.7,
+    }
+
+
+def _check_line(result):
+    from src.weekly_report.run_digest import build_run_digest
+
+    text = build_run_digest(result, stage_elapsed_ms={}, total_elapsed_ms=0)
+    return next(line for line in text.splitlines() if line.startswith("worker_check"))
+
+
+def test_the_digest_marks_each_limit_that_is_exceeded():
+    # 1,300 candidates: 429 at 14 (1.08/100), 403 at 143 (11.0, not over), MaiAgent 7 (0.54), Scope 90 (6.9).
+    line = _check_line(_check_result(
+        stage_counts={"normalized_candidates": 1300, "technical_gaps_evidence": 60, "technical_gaps_scope": 90},
+        evidence_http_status_distribution={"403": 143, "429": 14},
+        technical_gap_signature_distribution={
+            "Evidence:SUBJECT:TRANSIENT_FAILURE_AFTER_RETRY:LINK_RESOLUTION_ARTICLE_PAGE_HTTP_429": 20,
+            "Scope:SUBJECT:NON_TRANSIENT_PROVIDER_FAILURE:HTTP_400": 3,
+            "EventIdentity:BATCH:TRANSIENT_FAILURE_AFTER_RETRY:TIMEOUT": 4,
+            "Scope:SUBJECT:PROPOSAL_CONTRACT_VIOLATION:ENDPOINT_LABEL": 87,
+        },
+    ))
+    assert "candidates=1300" in line
+    assert "evidence_http_429=14 (1.08/100 limit 1 base 0.19 OVER)" in line
+    assert "evidence_http_403=143 (11.00/100 limit 11 base 7.3)" in line
+    assert "maiagent_failed_after_retry=7 (0.54/100 limit 0.5 base 0.19 OVER)" in line
+    # 60 Evidence gaps, 20 of them link resolution: 40 judged (3.08/100).
+    assert "evidence_gaps=40 (3.08/100 limit 3.7 base 1.87)" in line
+    assert "scope_gaps=90 (6.92/100 limit 6.7 base 3.36 OVER)" in line
+    assert "over=evidence_http_429,maiagent_failed_after_retry,scope_gaps" in line
+    assert "link_resolution_gaps=20 (listed, not judged)" in line
+
+
+def test_the_digest_says_none_over_for_the_baseline_and_handles_no_candidates():
+    assert "over=none" in _check_line(_check_result())
+    assert _check_line(_check_result(stage_counts={})) == "worker_check: no candidates (not comparable)"

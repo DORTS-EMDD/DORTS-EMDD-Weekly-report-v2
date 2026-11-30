@@ -689,6 +689,10 @@ def _stage_counts(result: ReportApplicationResult) -> dict[str, int]:
         "search_unattempted": len(result.execution.unattempted_items),
         "acquisitions": len(result.acquisitions),
     }
+    if getattr(result, "normalization_result", None) is not None:
+        # RC-90: the Evidence stage's input, the denominator of the digest's
+        # per-100-candidate worker check.
+        values["normalized_candidates"] = len(result.normalized_candidates)
     for name in (
         "normalized_observations",
         "evidence_results",

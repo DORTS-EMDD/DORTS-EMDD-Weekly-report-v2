@@ -845,7 +845,11 @@ Transport retry 與 semantic correction 必須分開計算。
     技術新知 ≥ 4 則、v4 ≥ 14/25，並與 45641734970 比較。
   * Evidence 與 Scope 以 3 個 worker 平行（`CANDIDATE_STAGE_WORKERS`，使用者決定），結果依候選原順序收集，輸出與序列版相同；
     Google 連結轉換維持序列，每次開始間隔至少 2 秒，不會因平行而接近 RC-83 門檻；Search 與後續階段不變。
-    若 3 個 worker 使 MaiAgent 限流或網站封鎖明顯增加，改回 2 個，其他設定不動（使用者決定）。
+    「明顯增加」的門檻（使用者決定 2026-11-30，每 100 個候選，與 45641734970 的 536 個候選比）：出版者網頁 429 > 1.0、403 > 11、
+    MaiAgent 重試後仍失敗 > 0.5、Evidence 技術缺口 > 3.7、Scope 技術缺口 > 6.7，任一項超過即是；連結轉換 429 仍是序列，只列出不判斷。
+    超過門檻但三項合格條件都過：worker 改回 2 個（推算約 170 分鐘）並併入 main；合格條件沒過：不併入，只回報。
+  * Evidence 讀出版者網頁時，同一網站（去掉 www./m./mobile./amp. 的主機）同時最多 1 個請求，其他網站照常平行（使用者決定
+    2026-11-30；避免被擋，不是繞過防護）。MaiAgent 呼叫數依當下階段歸屬，worker 在進入階段時複製的 context 內執行。
   * 技術新知測試模式：`main.py --technology-test-mode`（recall 專用輸入 `recall_technology_only`），只跑 technology
     與 rail_trade_press；是測試、不是正式執行，`LIVE_EMAIL_SEND=1` 時拒絕。
   * 精簡摘要（只觀測）：`run_digest.txt` 由結果與同一 RunTrace 產生（各章節則數、技術新知標題、各階段時間、

@@ -13,6 +13,7 @@ from dataclasses import replace
 import ipaddress
 import re
 import socket
+import threading
 from time import perf_counter
 from typing import Any
 from urllib.error import HTTPError
@@ -633,6 +634,34 @@ def _amp_canonical_url(content: str, resolved_url: str) -> str:
     return canonical
 
 
+class _PerSiteSerialFetcher:
+    """At most one publisher request in flight per site (RC-90, section A.71).
+
+    With parallel Evidence workers (user decision 2026-11-27), two workers
+    must not request the same site at the same moment: a site that sees
+    parallel requests from one client may block it, and a block would turn a
+    readable page into a FETCH_TRANSPORT rejection. This is politeness, not an
+    attempt to get around protection: a blocked page stays blocked. A site is
+    ``_site_host`` (the host without www., m., mobile., amp.), the same
+    notion of "same site" as the canonical check (RC-87); different sites run
+    in parallel. A worker waiting for its site's turn does nothing else. Only
+    the host of the requested URL is serialized; a redirect to another host
+    happens inside the one request. No ordering or result changes: the wrapped
+    fetcher is called exactly as before.
+    """
+
+    def __init__(self, fetcher: Callable[[str], Any]) -> None:
+        self._fetcher = fetcher
+        self._guard = threading.Lock()
+        self._sites: dict[str, threading.Lock] = {}
+
+    def __call__(self, url: str) -> Any:
+        with self._guard:
+            lock = self._sites.setdefault(_site_host(url) or "", threading.Lock())
+        with lock:
+            return self._fetcher(url)
+
+
 class EvidenceService:
     """The sole authoritative owner of EVIDENCE_READY / EVIDENCE_REJECTED."""
 
@@ -650,8 +679,8 @@ class EvidenceService:
         self._timeout_seconds = float(timeout_seconds)
         self._link_resolver = link_resolver
         self._geographic_reference = geographic_reference or default_geographic_reference()
-        self._fetcher = fetcher or (
-            lambda url: _default_fetcher(url, self._timeout_seconds)
+        self._fetcher = _PerSiteSerialFetcher(
+            fetcher or (lambda url: _default_fetcher(url, self._timeout_seconds))
         )
         self._semantic_judge = semantic_judge
         self._judge_metadata = judge_metadata

@@ -23,11 +23,80 @@ FORMAL_MODE = "FORMAL"
 TECHNOLOGY_TEST_MODE = "TECHNOLOGY_TEST"
 _COUNT_KEYS = (
     ("search_plan", "search_requests"),
+    ("normalized_candidates", "candidates"),
     ("evidence_results", "evidence_results"),
     ("scope_results", "scope_results"),
     ("event_identity_records", "event_identity_records"),
     ("technical_gaps", "technical_gaps"),
 )
+
+
+# RC-90 (section A.71, user decision 2026-11-30): how a worker setting is judged,
+# per 100 candidates against Run 45641734970 (536 candidates). Any one over its
+# limit is a clear increase in rate limiting or site blocking. Observation only:
+# the digest states the comparison, the worker setting is changed by a person
+# or by the follow-up the user defined, never by the pipeline.
+WORKER_CHECK_BASELINE_CANDIDATES = 536
+WORKER_CHECK_LIMITS = (
+    # (label, limit per 100 candidates, baseline per 100)
+    ("evidence_http_429", 1.0, 0.19),
+    ("evidence_http_403", 11.0, 7.3),
+    ("maiagent_failed_after_retry", 0.5, 0.19),
+    ("evidence_gaps", 3.7, 1.87),
+    ("scope_gaps", 6.7, 3.36),
+)
+_MAIAGENT_GAP_KINDS = ("TRANSIENT_FAILURE_AFTER_RETRY", "NON_TRANSIENT_PROVIDER_FAILURE")
+
+
+def worker_check_values(result: Any) -> dict[str, int]:
+    """The raw counts the worker check compares (a projection of the result).
+
+    Google News link-resolution gaps are Evidence gaps too, but resolution is
+    serial whatever the worker count, so they are listed apart and are not in
+    ``evidence_gaps`` (nor in ``maiagent_failed_after_retry``).
+    """
+
+    stage_counts = dict(getattr(result, "stage_counts", {}) or {})
+    statuses = dict(getattr(result, "evidence_http_status_distribution", None) or {})
+    signatures = dict(getattr(result, "technical_gap_signature_distribution", None) or {})
+    link_gaps = by_stage_link = 0
+    maiagent_failed = 0
+    for signature, count in signatures.items():
+        parts = signature.split(":")
+        stage, kind, failure = (parts + ["", "", "", ""])[0], (parts + ["", "", "", ""])[2], parts[-1]
+        if "LINK_RESOLUTION" in signature:
+            link_gaps += count
+            if stage == "Evidence":
+                by_stage_link += count
+        elif kind in _MAIAGENT_GAP_KINDS:
+            maiagent_failed += count
+    return {
+        "candidates": int(stage_counts.get("normalized_candidates", 0)),
+        "evidence_http_429": int(statuses.get("429", 0)),
+        "evidence_http_403": int(statuses.get("403", 0)),
+        "maiagent_failed_after_retry": maiagent_failed,
+        "evidence_gaps": int(stage_counts.get("technical_gaps_evidence", 0)) - by_stage_link,
+        "scope_gaps": int(stage_counts.get("technical_gaps_scope", 0)),
+        "link_resolution_gaps": link_gaps,
+    }
+
+
+def _worker_check_line(result: Any) -> str:
+    values = worker_check_values(result)
+    candidates = values["candidates"]
+    if candidates <= 0:
+        return "worker_check: no candidates (not comparable)"
+    parts, over = [], []
+    for label, limit, baseline in WORKER_CHECK_LIMITS:
+        rate = values[label] * 100 / candidates
+        flag = rate > limit
+        if flag:
+            over.append(label)
+        parts.append(f"{label}={values[label]} ({rate:.2f}/100 limit {limit:g} base {baseline:g}{' OVER' if flag else ''})")
+    return (
+        f"worker_check (candidates={candidates}, base 536): " + " ".join(parts)
+        + f" | over={','.join(over) or 'none'} | link_resolution_gaps={values['link_resolution_gaps']} (listed, not judged)"
+    )
 
 
 def _distribution(values: Mapping[str, int]) -> str:
@@ -61,7 +130,10 @@ def build_run_digest(
     if technology is None or not technology.events:
         lines.append("  (none)")
     else:
-        lines.extend(f"  {index}. {event.headline}" for index, event in enumerate(technology.events, start=1))
+        # Title and the formal source link (the same projection the report shows).
+        for index, event in enumerate(technology.events, start=1):
+            url = getattr(getattr(event, "metadata", None), "source_url", "") or "(no source url)"
+            lines.append(f"  {index}. {event.headline} | {url}")
     stages = " ".join(f"{stage}={_minutes(value)}" for stage, value in stage_elapsed_ms.items())
     lines.append(f"stage_minutes: {stages or 'none'} total={_minutes(total_elapsed_ms)}")
     classes = dict(getattr(result, "search_failure_class_distribution", None) or {})
@@ -107,6 +179,7 @@ def build_run_digest(
         f"site_blocking: evidence_http_403={statuses.get('403', 0)} evidence_http_429={statuses.get('429', 0)} "
         f"link_resolution_429_gaps={link_429}"
     )
+    lines.append(_worker_check_line(result))
     lines.append(
         "counts: " + " ".join(f"{label}={stage_counts[key]}" for key, label in _COUNT_KEYS if key in stage_counts)
     )

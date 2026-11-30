@@ -4608,9 +4608,52 @@ of v4 (#30, #32, #50, #53) were found only by the major-incident intent.
   (offline legacy IDs are not paced), so the parallel stage cannot raise the
   request rate toward the RC-83 gate (20 links and 30%). Search stays
   sequential (section C); Event Identity and the later stages are unchanged.
-  User decision: if three workers clearly increase MaiAgent rate limiting or
-  site blocking (the digest's `maiagent` and `site_blocking` lines), go back
-  to two workers and change nothing else.
+  **One publisher request per site at a time (user decision 2026-11-30).**
+  EvidenceService wraps whatever page fetcher it is given in
+  `_PerSiteSerialFetcher`: at most one publisher request is in flight per site,
+  other sites run in parallel. A site is `_site_host` (the host without www.,
+  m., mobile., amp.), the notion of "same site" RC-87 already uses; only the
+  host of the requested URL is serialized, a redirect to another host happens
+  inside that one request. A worker waiting for its site's turn does nothing
+  else; the fetcher is called exactly as before, so no result or order
+  changes. The purpose is politeness toward a site that blocks a client making
+  parallel requests; it is not a way around protection, and a blocked page
+  stays blocked (a FETCH_TRANSPORT rejection). Google News link resolution
+  keeps its own serial, 2-second pacing.
+  **Worker check (user decision 2026-11-30).** The worker count is judged by
+  rates per 100 candidates (`normalized_candidates`, the Evidence stage's
+  input), against Run 45641734970 (536 candidates; recall run, 2026-11-16..22,
+  3 workers did not exist). Any one over its limit is a clear increase in
+  rate limiting or site blocking:
+
+  | Measure | Limit per 100 | Base (45641734970) |
+  | --- | --- | --- |
+  | publisher pages answering HTTP 429 | 1.0 | 0.19 (1) |
+  | publisher pages answering HTTP 403 | 11 | 7.3 (39; 1.5 times) |
+  | MaiAgent failures left after the retry (technical gaps of kind `TRANSIENT_FAILURE_AFTER_RETRY` or `NON_TRANSIENT_PROVIDER_FAILURE`) | 0.5 | 0.19 (1) |
+  | Evidence technical gaps | 3.7 | 1.87 (10; 2 times) |
+  | Scope technical gaps | 6.7 | 3.36 (18; 2 times) |
+
+  Google News link-resolution 429 gaps stay serial whatever the worker count,
+  so they are listed (`link_resolution_gaps`) and are not judged: they are
+  excluded from the Evidence gap measure and from the MaiAgent measure. (All
+  10 Evidence gaps of 45641734970 were link resolutions, so the judged Evidence
+  base is 0 against the limit 3.7 that the user derived with them included;
+  reported to the user.) The digest's `worker_check` line prints the raw
+  counts, the per-100 rates, the limits and `over=` for a run; it is
+  observation only. Decision rule for the 2026-11-16..22 recall test on this
+  branch: **over a limit and the three acceptance conditions pass** (at most
+  180 minutes, at least 4 items in 技術新知, v4 at least 14/25): set
+  `CANDIDATE_STAGE_WORKERS` back to 2 (estimated about 170 minutes), update
+  contract, AGENTS and tests, merge when the offline tests pass (before
+  2026-12-06), and report; **an acceptance condition fails:** do not merge,
+  report. Nothing else is changed on either path.
+  MaiAgent calls are counted in `request_maiagent_proposal` and attributed to
+  the stage being observed; Evidence and Scope workers run in a copy of the
+  context taken when the stage was entered, so a worker's call belongs to
+  Evidence or Scope, never to "Other" or to an earlier stage
+  (`tests/test_search_strategy_rc90.py` runs the real application with three
+  workers and asserts it).
   Tests: `tests/test_search_strategy_rc90.py` (serial and parallel runs equal,
   bounded concurrency, order, exception, link serialization and pacing).
 * **Technology test mode (item 3; a test, not a formal run).** `main.py
@@ -4627,8 +4670,9 @@ of v4 (#30, #32, #50, #53) were found only by the major-incident intent.
   failed), MaiAgent HTTP attempts by stage and by failure class (counted in
   `request_maiagent_proposal`, the one MaiAgent call path, attributed to the
   stage being observed), errors per stage (disclosed technical gaps, Search
-  failures, Validation FAILs) and site blocking (Evidence pages answering 403
-  or 429, link resolutions still 429 after their retry). The last step of the production and recall-test jobs prints it
+  failures, Validation FAILs), site blocking (Evidence pages answering 403
+  or 429, link resolutions still 429 after their retry) and the `worker_check`
+  line above. The last step of the production and recall-test jobs prints it
   between `===== RUN DIGEST =====` markers and adds it to the job summary
   (`scripts/print_run_digest.py`); the recall job appends the v4 score
   (`recall_score`, one line plus one line per gold item). It decides nothing.
@@ -4638,7 +4682,9 @@ SEARCH_CONFIGURATION_VERSION = search-discovery-v15 as amended by RC-90 (599 wee
 SEARCH_PLANNED_INTENTS = technology, major_incident, procurement (+ monitored_standards in the monthly check); operations not planned (RC-90, user decision)
 SEARCH_QUERY_PACKING = characters (155, every term) for technology and procurement; words (30) for major_incident (RC-90)
 HEALTH_PROBE_ORDINALS = (1, 10, 299, 304, 592, 599) (RC-90)
-CANDIDATE_STAGE_WORKERS = 3 for Evidence and Scope, results in candidate order (RC-90, user decision; 2 if rate limiting or blocking clearly increases)
+CANDIDATE_STAGE_WORKERS = 3 for Evidence and Scope, results in candidate order (RC-90, user decision; 2 if the worker check is over a limit)
+WORKER_CHECK = per 100 candidates vs 45641734970: HTTP 429 > 1.0, HTTP 403 > 11, MaiAgent failed after retry > 0.5, Evidence gaps > 3.7, Scope gaps > 6.7 (link resolution listed, not judged)
+PUBLISHER_FETCH = at most one request per site (host without www./m./mobile./amp.) in flight, other sites parallel (RC-90, user decision 2026-11-30)
 LINK_RESOLUTION = serial, at least 2 s between resolution starts (RC-90)
 TECHNOLOGY_TEST_MODE = recall test only, LIVE_EMAIL_SEND=0 required (RC-90)
 RUN_DIGEST = observation only, printed last in production and recall jobs (RC-90)
