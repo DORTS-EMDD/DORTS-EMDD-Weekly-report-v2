@@ -215,9 +215,13 @@ class _SearchFailureDiagnosticCollector:
 
     def __init__(self) -> None:
         self._items: dict[str, GoogleNewsRssDiagnostic] = {}
+        # Observation only: the latest observation per item, so a request that was
+        # rate limited and then retried shows how its retry (the final attempt) failed.
+        self._latest: dict[str, GoogleNewsRssDiagnostic] = {}
 
     def clear(self) -> None:
         self._items.clear()
+        self._latest.clear()
 
     def record(self, diagnostic: GoogleNewsRssDiagnostic) -> None:
         if not isinstance(diagnostic, GoogleNewsRssDiagnostic):
@@ -226,6 +230,10 @@ class _SearchFailureDiagnosticCollector:
         # avoids an observer becoming an alternative source of truth if a
         # caller reuses the provider outside the normal runner path.
         self._items.setdefault(diagnostic.plan_item_id, diagnostic)
+        self._latest[diagnostic.plan_item_id] = diagnostic
+
+    def snapshot_latest(self) -> Mapping[str, GoogleNewsRssDiagnostic]:
+        return dict(self._latest)
 
     def snapshot(self) -> Mapping[str, GoogleNewsRssDiagnostic]:
         return dict(self._items)
@@ -285,6 +293,26 @@ def _search_failure_projection(
     )
 
 
+def _search_failure_response_projection(
+    result: ReportApplicationResult,
+    diagnostics: Mapping[str, GoogleNewsRssDiagnostic] | None,
+) -> dict[str, int]:
+    """Observation only: how many failed requests had each safe response shape."""
+
+    distribution: dict[str, int] = {}
+    if diagnostics is None:
+        return distribution
+    for attempt in result.execution.attempt_results:
+        if attempt.status is not SearchTerminalStatus.TECHNICAL_FAILURE:
+            continue
+        diagnostic = diagnostics.get(attempt.plan_item_id)
+        if diagnostic is None:
+            continue
+        shape = diagnostic.response_shape
+        distribution[shape] = distribution.get(shape, 0) + 1
+    return distribution
+
+
 def _evidence_projection(result: ReportApplicationResult) -> dict[str, Any]:
     return evidence_projection(result.evidence_results)
 
@@ -339,6 +367,9 @@ class ProductionRunResult:
     search_failure_class_distribution: Mapping[str, int] = field(default_factory=dict)
     search_failure_reason_distribution: Mapping[str, int] = field(default_factory=dict)
     search_failure_http_status_distribution: Mapping[str, int] = field(default_factory=dict)
+    # Observation only: the safe shape of each failed response (status, host,
+    # path, redirect target, whether it is Google's /sorry page, media type).
+    search_failure_response_distribution: Mapping[str, int] = field(default_factory=dict)
     search_failure_details: tuple[SearchFailureDiagnostic, ...] = ()
     # RC-88: requests whose first attempt was RATE_LIMIT and were retried once.
     search_rate_limit_retries: int | None = None
@@ -421,6 +452,7 @@ class ProductionRunResult:
             "search_failure_class_distribution",
             "search_failure_reason_distribution",
             "search_failure_http_status_distribution",
+            "search_failure_response_distribution",
             "evidence_reject_reason_distribution",
             "evidence_rejection_gate_distribution",
             "evidence_reason_gate_distribution",
@@ -555,6 +587,14 @@ class ProductionRunResult:
                 parts.append(
                     "search_failure_http_statuses="
                     + _format_distribution(self.search_failure_http_status_distribution)
+                )
+            if self.search_failure_response_distribution:
+                parts.append(
+                    "search_failure_responses="
+                    + "|".join(
+                        f"{key}#{self.search_failure_response_distribution[key]}"
+                        for key in sorted(self.search_failure_response_distribution)
+                    )
                 )
             for detail in self.search_failure_details:
                 parts.append(
@@ -957,6 +997,12 @@ class ProductionRunner:
         execution = getattr(result, "execution", None)
         evidence_fields = {
             "search_rate_limit_retries": len(getattr(execution, "rate_limit_retried_item_ids", ()) or ()),
+            "search_failure_response_distribution": _search_failure_response_projection(
+                result,
+                None
+                if self._diagnostic_collector is None
+                else self._diagnostic_collector.snapshot_latest(),
+            ),
             **_evidence_projection(result),
             **_gap_projection(result),
             "selection_audit": _selection_audit(result, start, end),

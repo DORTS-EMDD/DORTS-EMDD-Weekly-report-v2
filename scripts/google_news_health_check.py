@@ -11,12 +11,25 @@ SRC = ROOT / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
-from weekly_report.google_news_rss_provider import GoogleNewsRssProvider  # noqa: E402
+from weekly_report.google_news_rss_provider import (  # noqa: E402
+    GoogleNewsRssDiagnostic,
+    GoogleNewsRssProvider,
+)
 from weekly_report.production_runner import (  # noqa: E402
     HEALTH_MIN_SUCCESS_COUNT,
     GoogleNewsHealthCheck,
 )
 from weekly_report.region_registry import RegionRegistry  # noqa: E402
+
+
+# Observation only: the safe shape of each failed probe response (status, host,
+# path, redirect target, whether it is Google's /sorry page, media type; never a
+# body or query string), keyed by plan item. It takes part in no decision.
+_OBSERVED: dict[str, GoogleNewsRssDiagnostic] = {}
+
+
+def _record(diagnostic: GoogleNewsRssDiagnostic) -> None:
+    _OBSERVED[diagnostic.plan_item_id] = diagnostic
 
 
 def _print_attempt(number: int, result) -> None:
@@ -25,9 +38,11 @@ def _print_attempt(number: int, result) -> None:
     print("probe_ordinals=" + ",".join(str(item) for item in result.probe_ordinals))
     for probe in result.probes:
         failure = probe.technical_failure_class or ""
+        observed = _OBSERVED.pop(probe.plan_item_id, None)
+        shape = "" if observed is None else f" response={observed.response_shape}"
         print(
             f"ordinal={probe.ordinal} market={probe.market_id} profile={probe.language_profile} "
-            f"intent={probe.intent} status={probe.status} failure_class={failure}"
+            f"intent={probe.intent} status={probe.status} failure_class={failure}{shape}"
         )
     print(
         f"aggregate_status={result.status} success_count={result.success_count} "
@@ -37,7 +52,7 @@ def _print_attempt(number: int, result) -> None:
 
 
 def main() -> int:
-    check = GoogleNewsHealthCheck(RegionRegistry.from_file(), GoogleNewsRssProvider())
+    check = GoogleNewsHealthCheck(RegionRegistry.from_file(), GoogleNewsRssProvider(diagnostic_sink=_record))
 
     def wait(seconds: float) -> None:
         print(

@@ -12,9 +12,10 @@ from enum import StrEnum
 from datetime import timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree
+import re
 
 from .contracts import (
     DiscoveryResult,
@@ -44,6 +45,94 @@ class RssTransportResponse:
 RssTransport = Callable[[str, float], RssTransportResponse]
 
 
+_HOST_PATTERN = re.compile(r"[a-z0-9]([a-z0-9.-]{0,98}[a-z0-9])?")
+_PATH_PATTERN = re.compile(r"/[A-Za-z0-9_.~%-]*(/[A-Za-z0-9_.~%-]*){0,2}")
+_MEDIA_TYPE_PATTERN = re.compile(r"[a-z0-9][a-z0-9.+-]{0,40}/[a-z0-9][a-z0-9.+-]{0,40}")
+
+
+def _is_google_host(host: str) -> bool:
+    return host == "google.com" or host.endswith(".google.com")
+
+
+def _safe_host(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    host = value.strip().casefold()
+    return host if _HOST_PATTERN.fullmatch(host) else None
+
+
+def _safe_path(value: object) -> str | None:
+    """A path of at most three segments, with no query string or fragment."""
+
+    if not isinstance(value, str):
+        return None
+    path = value.split("?", 1)[0].split("#", 1)[0]
+    return path if _PATH_PATTERN.fullmatch(path) and len(path) <= 64 else None
+
+
+def _safe_media_type(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    media_type = value.split(";", 1)[0].strip().casefold()
+    return media_type if _MEDIA_TYPE_PATTERN.fullmatch(media_type) else None
+
+
+def _header_value(headers: object, name: str) -> str | None:
+    if headers is None or not hasattr(headers, "items"):
+        return None
+    try:
+        for key, value in headers.items():
+            if str(key).casefold() == name and isinstance(value, str):
+                return value
+    except Exception:
+        return None
+    return None
+
+
+def _url_host_and_path(url: object) -> tuple[str | None, str | None]:
+    if not isinstance(url, str):
+        return None, None
+    try:
+        parts = urlsplit(url)
+        return _safe_host(parts.hostname), _safe_path(parts.path)
+    except ValueError:
+        return None, None
+
+
+def _response_observation(url: object, headers: object) -> dict[str, str | None]:
+    """Safe facts about a response that was received (observation only).
+
+    Passive: whatever goes wrong here yields no facts, never a different Search result.
+    """
+
+    try:
+        return _response_observation_facts(url, headers)
+    except Exception:
+        return {}
+
+
+def _response_observation_facts(url: object, headers: object) -> dict[str, str | None]:
+
+    response_host, response_path = _url_host_and_path(url)
+    location = _header_value(headers, "location")
+    location_host, location_path = (None, None)
+    if location is not None:
+        try:
+            location_host, location_path = _url_host_and_path(urlsplit(location).geturl())
+            if location_host is None and location.startswith("/"):
+                location_path = _safe_path(location)
+                location_host = response_host
+        except ValueError:
+            pass
+    return {
+        "response_host": response_host,
+        "response_path": response_path,
+        "location_host": location_host,
+        "location_path": location_path,
+        "content_type": _header_value(headers, "content-type"),
+    }
+
+
 class GoogleNewsRssDiagnosticReason(StrEnum):
     """Finite, mechanical reasons retained for provider failure forensics."""
 
@@ -64,8 +153,52 @@ class GoogleNewsRssDiagnostic:
     plan_item_id: str
     reason_code: GoogleNewsRssDiagnosticReason | str
     http_status: int | None = None
+    # Observation only: what the response itself looked like. Host and path
+    # only (never a query string), the media type only (never a body).
+    response_host: str | None = None
+    response_path: str | None = None
+    location_host: str | None = None
+    location_path: str | None = None
+    content_type: str | None = None
+
+    @property
+    def sorry_redirect(self) -> bool:
+        """Whether the response, or where it points, is Google's /sorry page."""
+
+        for host, path in (
+            (self.response_host, self.response_path),
+            (self.location_host, self.location_path),
+        ):
+            if host is not None and path is not None and _is_google_host(host) and (
+                path == "/sorry" or path.startswith("/sorry/")
+            ):
+                return True
+        return False
+
+    @property
+    def response_shape(self) -> str:
+        """One safe token set, for run summaries and the health check log."""
+
+        def shown(value: str | None) -> str:
+            return "-" if value is None else value
+
+        return (
+            f"status={self.http_status if self.http_status is not None else 'NONE'};"
+            f"host={shown(self.response_host)};path={shown(self.response_path)};"
+            f"location_host={shown(self.location_host)};location_path={shown(self.location_path)};"
+            f"sorry={'YES' if self.sorry_redirect else 'NO'};"
+            f"content_type={shown(self.content_type)}"
+        )
 
     def __post_init__(self) -> None:
+        for field_name, safe in (
+            ("response_host", _safe_host),
+            ("response_path", _safe_path),
+            ("location_host", _safe_host),
+            ("location_path", _safe_path),
+            ("content_type", _safe_media_type),
+        ):
+            object.__setattr__(self, field_name, safe(getattr(self, field_name)))
         if not isinstance(self.plan_item_id, str) or not self.plan_item_id.strip():
             raise ValueError("GoogleNewsRssDiagnostic requires plan_item_id")
         try:
@@ -135,6 +268,7 @@ def _failure(
     diagnostic_sink: GoogleNewsRssDiagnosticSink | None,
     reason_code: GoogleNewsRssDiagnosticReason,
     http_status: int | None = None,
+    observation: dict[str, str | None] | None = None,
 ) -> SearchAttemptResult:
     result = SearchAttemptResult(
         item.plan_item_id,
@@ -143,7 +277,12 @@ def _failure(
     )
     _emit_diagnostic(
         diagnostic_sink,
-        GoogleNewsRssDiagnostic(item.plan_item_id, reason_code, _safe_http_status(http_status)),
+        GoogleNewsRssDiagnostic(
+            item.plan_item_id,
+            reason_code,
+            _safe_http_status(http_status),
+            **(observation or {}),
+        ),
     )
     return result
 
@@ -300,9 +439,11 @@ class GoogleNewsRssProvider(SearchProvider):
         if not isinstance(request, SearchPlanItem):
             raise TypeError("GoogleNewsRssProvider requires a SearchPlanItem")
         url = self.request_url(request)
+        observation: dict[str, str | None] | None = None
         try:
             response = self._transport(url, self._timeout_seconds)
             body, status, final_url, headers = _response_parts(response, url)
+            observation = _response_observation(final_url, headers)
             if status != 200:
                 return _failure(
                     request,
@@ -310,6 +451,7 @@ class GoogleNewsRssProvider(SearchProvider):
                     diagnostic_sink=self._diagnostic_sink,
                     reason_code=_diagnostic_reason_for_status(status),
                     http_status=status,
+                    observation=observation,
                 )
             if final_url != url or any(
                 str(key).casefold() == "location" for key in headers
@@ -320,6 +462,7 @@ class GoogleNewsRssProvider(SearchProvider):
                     diagnostic_sink=self._diagnostic_sink,
                     reason_code=GoogleNewsRssDiagnosticReason.REDIRECT_OR_FINAL_URL_MISMATCH,
                     http_status=status,
+                    observation=observation,
                 )
             results = _parse_rss(body)
             if request.search_window is not None:
@@ -338,6 +481,7 @@ class GoogleNewsRssProvider(SearchProvider):
                 diagnostic_sink=self._diagnostic_sink,
                 reason_code=_diagnostic_reason_for_status(exc.code),
                 http_status=exc.code,
+                observation=_response_observation(getattr(exc, "url", None), getattr(exc, "headers", None)),
             )
         except TimeoutError:
             return _failure(
@@ -373,6 +517,7 @@ class GoogleNewsRssProvider(SearchProvider):
                 SearchTechnicalFailureClass.INVALID_RESPONSE,
                 diagnostic_sink=self._diagnostic_sink,
                 reason_code=GoogleNewsRssDiagnosticReason.RSS_PARSE_OR_SCHEMA_FAILURE,
+                observation=observation,
             )
         except OSError:
             return _failure(

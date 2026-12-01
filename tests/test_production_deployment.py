@@ -360,7 +360,9 @@ class ProductionRunnerTests(unittest.TestCase):
             def run(self, mode, *, period_start, period_end):
                 collector.record(
                     GoogleNewsRssDiagnostic(
-                        "item-2", GoogleNewsRssDiagnosticReason.HTTP_OTHER_NON_200, 503
+                        "item-2", GoogleNewsRssDiagnosticReason.HTTP_OTHER_NON_200, 503,
+                        response_host="news.google.com", response_path="/rss/search",
+                        content_type="text/html",
                     )
                 )
                 return super().run(mode, period_start=period_start, period_end=period_end)
@@ -390,6 +392,17 @@ class ProductionRunnerTests(unittest.TestCase):
         self.assertIn("search_failure_classes=INVALID_RESPONSE=1,TIMEOUT=1", summary)
         self.assertIn("search_failure_reasons=HTTP_OTHER_NON_200=1,UNKNOWN=1", summary)
         self.assertIn("search_failure_http_statuses=503=1", summary)
+        # Observation only: the safe response shape of the failed request, no query or body.
+        self.assertEqual(
+            dict(result.search_failure_response_distribution),
+            {"status=503;host=news.google.com;path=/rss/search;location_host=-;location_path=-;sorry=NO;"
+             "content_type=text/html": 1},
+        )
+        self.assertIn(
+            "search_failure_responses=status=503;host=news.google.com;path=/rss/search;"
+            "location_host=-;location_path=-;sorry=NO;content_type=text/html#1",
+            summary,
+        )
         self.assertIn("ordinal=1,plan_item_id=item-1,market=market-a", summary)
         self.assertIn("ordinal=2,plan_item_id=item-2,market=market-b", summary)
         self.assertNotIn("secret query", summary)

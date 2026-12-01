@@ -4677,6 +4677,19 @@ of v4 (#30, #32, #50, #53) were found only by the major-incident intent.
   (`scripts/print_run_digest.py`); the recall job appends the v4 score
   (`recall_score`, one line plus one line per gold item). It decides nothing.
 
+- Observation only (user instruction 2026-12-01, after recall batch A on 4d3053d
+  was cancelled: three periods each had Google News HTTP 503 from about request
+  #230-265 on, and the RC-90 recall test's health check failed twice): every
+  failed Google News response records its HTTP status, the host and path of the
+  response URL and of a `Location` header (never a query string), whether it is
+  Google's `/sorry` page, and the media type of its `Content-Type`. No body is
+  read into a record or printed. The health check prints this as
+  `response=status=…;host=…;path=…;location_host=…;location_path=…;sorry=YES|NO;content_type=…`
+  after each failed probe; the run summary adds `search_failure_responses=` (each
+  shape `#` its count, for the final attempt of each failed request). Values
+  that are not plain hosts, short paths or media types are dropped. It changes
+  no Search result, health decision, retry or exit code.
+
 ```text
 SEARCH_CONFIGURATION_VERSION = search-discovery-v15 as amended by RC-90 (599 weekly requests)
 SEARCH_PLANNED_INTENTS = technology, major_incident, procurement (+ monitored_standards in the monthly check); operations not planned (RC-90, user decision)
