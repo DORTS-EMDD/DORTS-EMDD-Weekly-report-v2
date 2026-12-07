@@ -33,6 +33,24 @@ class ReportingWeekTests(TestCase):
         self.assertEqual(run.astimezone(REPORT_TIMEZONE).strftime("%A %H:%M"), "Monday 06:30")
         self.assertEqual(default_period(run), (date(2026, 11, 2), date(2026, 11, 8)))
 
+    def test_a_monday_0117_taipei_run_reports_the_week_that_just_ended(self):
+        # 2026-11-09 01:17 Asia/Taipei is 2026-11-08 17:17 UTC (still Sunday in
+        # UTC, already Monday in Taipei): the previous full Monday..Sunday week.
+        run = datetime(2026, 11, 8, 17, 17, tzinfo=UTC)
+        self.assertEqual(run.astimezone(REPORT_TIMEZONE).strftime("%A %H:%M"), "Monday 01:17")
+        self.assertEqual(default_period(run), (date(2026, 11, 2), date(2026, 11, 8)))
+        # Also when GitHub delays the run by about five hours.
+        self.assertEqual(default_period(run + timedelta(hours=5)), (date(2026, 11, 2), date(2026, 11, 8)))
+        # Every Monday 01:17 Taipei for about three years tiles the weeks.
+        monday = _taipei(2026, 11, 9, 1, 17)
+        previous = None
+        for week in range(160):
+            start, end = default_period((monday + timedelta(weeks=week)).astimezone(UTC))
+            self.assertEqual((start.weekday(), (end - start).days), (0, 6))
+            if previous is not None:
+                self.assertEqual(start, previous + timedelta(days=1))
+            previous = end
+
     def test_the_boundary_is_monday_midnight_taipei(self):
         self.assertEqual(default_period(_taipei(2026, 11, 9, 0, 0, 0)), (date(2026, 11, 2), date(2026, 11, 8)))
         # One second earlier the week is not complete yet.
@@ -90,9 +108,11 @@ class SingleOwnerTests(TestCase):
                 continue
             self.assertNotIn("date.today()", source.read_text(encoding="utf-8"), source.name)
 
-    def test_the_schedule_starts_at_0630_in_the_reporting_time_zone(self):
+    def test_the_schedule_starts_at_0117_in_the_reporting_time_zone(self):
+        # Moved earlier from 06:30: GitHub has delayed scheduled runs by about
+        # five hours, so the report must still arrive before the working day.
         workflow = (ROOT / ".github" / "workflows" / "weekly-report.yml").read_text(encoding="utf-8")
-        self.assertIn(f'cron: "30 6 * * 1"\n      timezone: "{REPORT_TIMEZONE_NAME}"', workflow)
+        self.assertIn(f'cron: "17 1 * * 1"\n      timezone: "{REPORT_TIMEZONE_NAME}"', workflow)
         self.assertEqual(REPORT_TIMEZONE.utcoffset(None), timedelta(hours=8))
         # Scheduled email stays behind its own explicit opt-in.
         self.assertIn("vars.WEEKLY_REPORT_SCHEDULE == 'enabled'", workflow)

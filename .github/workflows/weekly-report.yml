@@ -1,13 +1,15 @@
 name: Weekly-report V2 production
 
 on:
-  # RC-56: Mondays 06:30 Asia/Taipei, so the report normally arrives before
-  # 08:00. Off the top of the hour, where GitHub delays scheduled runs most.
+  # Mondays 01:17 Asia/Taipei. GitHub has delayed scheduled runs by about
+  # 5 hours, so the start is early enough that the report still arrives
+  # before the working day. Off the top of the hour, where GitHub delays
+  # scheduled runs most.
   # Only the start time lives here: the reporting week is decided once, in
   # Python (production_runner.default_period, Asia/Taipei). Inert until the
   # repository variable WEEKLY_REPORT_SCHEDULE is "enabled".
   schedule:
-    - cron: "30 6 * * 1"
+    - cron: "17 1 * * 1"
       timezone: "Asia/Taipei"
   workflow_dispatch:
     inputs:
