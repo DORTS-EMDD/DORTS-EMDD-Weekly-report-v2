@@ -1,0 +1,56 @@
+{
+  "case_id": "G127",
+  "name": "payment_app_at_ticket_machines",
+  "description": "Synthetic Category contract case (RC-91, user example: Busan ticket machines accept LINE Pay Taiwan): the operator's ticket machines begin to accept a foreign mobile payment app.",
+  "origin_type": "SYNTHETIC_CONTRACT_CASE",
+  "origin_reference": null,
+  "run_context": {
+    "report_type": "weekly",
+    "period_start": "2026-11-30",
+    "period_end": "2026-12-06",
+    "region_mode": "global"
+  },
+  "candidates": [
+    {
+      "candidate_id": "C1",
+      "title": "Metro ticket machines now accept a Taiwanese mobile payment app",
+      "url": "https://fixtures.invalid/g127-payment_app_at_ticket_machines-1",
+      "publisher": "Synthetic Contract Fixture",
+      "published_at": "2026-12-02T08:00:00Z",
+      "discovery_intent": "technology",
+      "search_snippet": "Metro ticket machines now accept a Taiwanese mobile payment app.",
+      "source_content": "The city's metro operator said its ticket vending machines at all stations began accepting a Taiwanese mobile payment app on Monday. Visitors from Taiwan can scan a QR code on the machine screen with the app to buy single-journey tickets and top up transit cards. The operator said the new payment option uses a QR code reader installed in each machine.",
+      "source_date_facts": [
+        {
+          "raw_date_value": "2026-12-02T08:00:00Z",
+          "date_kind": "ORIGINAL_PUBLICATION",
+          "principal_document_association": "C1",
+          "source_node_or_field_provenance": "source_content.publication_date",
+          "explicit_timezone_or_offset": "Z"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "evidence_state": "EVIDENCE_READY",
+    "scope": "IN_SCOPE",
+    "date_valid": true,
+    "event_identity_expectation": "NOT_EVALUATED",
+    "event_count_after_dedup": 1,
+    "category_state": "CATEGORY_ASSIGNED",
+    "primary_category_id": "OPERATIONAL_CHANGE",
+    "primary_category": "營運動態",
+    "subtype": "foreign_mobile_payment_acceptance",
+    "e&m_taxonomy": "NOT_EVALUATED",
+    "reportability": "NOT_EVALUATED",
+    "classification_reason": "PRINCIPAL_ACTION_OPERATIONAL_CHANGE",
+    "category_resolution_reason": "NONE",
+    "reject_stage": "NONE",
+    "reject_reason": "NONE"
+  },
+  "contract_notes": [
+    "Category follows the supported principal action in substantive source content.",
+    "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
+    "RC-91 (section A.72, user decision 2026-12-07): a new payment method or payment service at ticket machines, gates or the fare system is PAYMENT_SERVICE (OPERATIONAL_CHANGE), not technical development, also when it uses a new technology."
+  ]
+}

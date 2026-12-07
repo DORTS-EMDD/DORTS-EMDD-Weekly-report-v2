@@ -103,7 +103,35 @@ def _evidence(result: Any) -> dict[str, Any]:
             key: provenance.get(f"link_resolution_{key}")
             for key in ("step", "http_status", "transport_error")
         } | {"failure": provenance.get("link_resolution")}
+    if provenance.get("evidence_rejection_gate") == "SEMANTIC_MATCH":
+        # RC-91 (observation only): what the source-to-candidate match check
+        # returned, so a SEMANTIC_MATCH rejection can be explained afterwards:
+        # the helper's relation (DIFFERENT_EVENT / UNCERTAIN) or why no valid
+        # relation was obtained. Allowlisted values only; no source text.
+        entry["semantic_match"] = {
+            "relation": _allowlisted(provenance.get("raw_relation"), _SEMANTIC_RELATIONS),
+            "response_validation_result": _allowlisted(
+                provenance.get("response_validation_result"), _SEMANTIC_VALIDATION_RESULTS
+            ),
+            "error_type": _identifier(provenance.get("error_type")),
+        }
     return entry
+
+
+_SEMANTIC_RELATIONS = frozenset({"SAME_EVENT", "DIFFERENT_EVENT", "UNCERTAIN"})
+_SEMANTIC_VALIDATION_RESULTS = frozenset({"valid", "invalid", "timeout", "transport_error", "not_configured"})
+
+
+def _allowlisted(value: Any, allowed: frozenset[str]) -> str | None:
+    if value is None or value == "":
+        return None
+    return value if isinstance(value, str) and value in allowed else "OTHER_VALUE"
+
+
+def _identifier(value: Any) -> str | None:
+    if not isinstance(value, str) or not value:
+        return None
+    return value if len(value) <= 80 and value.isascii() and value.replace("_", "").isalnum() else "OTHER_VALUE"
 
 
 def _focus(evidence: Any, scope: Any) -> tuple[list[str], list[str]]:

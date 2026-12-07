@@ -1,0 +1,56 @@
+{
+  "case_id": "G130",
+  "name": "technology_cooperation_memorandum",
+  "description": "Synthetic Category contract case (RC-91, user example: Daegu Transportation Corporation and an AI company sign an agreement): an operator signs an agreement with a technology company to cooperate on AI technology, with no pilot reported.",
+  "origin_type": "SYNTHETIC_CONTRACT_CASE",
+  "origin_reference": null,
+  "run_context": {
+    "report_type": "weekly",
+    "period_start": "2026-11-30",
+    "period_end": "2026-12-06",
+    "region_mode": "global"
+  },
+  "candidates": [
+    {
+      "candidate_id": "C1",
+      "title": "Metro operator signs AI cooperation agreement with data company",
+      "url": "https://fixtures.invalid/g130-technology_cooperation_memorandum-1",
+      "publisher": "Synthetic Contract Fixture",
+      "published_at": "2026-12-02T08:00:00Z",
+      "discovery_intent": "technology",
+      "search_snippet": "Metro operator signs AI cooperation agreement with data company.",
+      "source_content": "The city's urban rail operator signed a business agreement with an AI and data company on Thursday to cooperate on applying artificial intelligence to the maintenance of its trains and facilities. Under the agreement the two organisations will share data and jointly study AI-based fault prediction. The operator said it expects the cooperation to improve safety in the future.",
+      "source_date_facts": [
+        {
+          "raw_date_value": "2026-12-02T08:00:00Z",
+          "date_kind": "ORIGINAL_PUBLICATION",
+          "principal_document_association": "C1",
+          "source_node_or_field_provenance": "source_content.publication_date",
+          "explicit_timezone_or_offset": "Z"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "evidence_state": "EVIDENCE_READY",
+    "scope": "IN_SCOPE",
+    "date_valid": true,
+    "event_identity_expectation": "NOT_EVALUATED",
+    "event_count_after_dedup": 1,
+    "category_state": "CATEGORY_ASSIGNED",
+    "primary_category_id": "OPERATIONAL_CHANGE",
+    "primary_category": "營運動態",
+    "subtype": "artificial_intelligence_cooperation_agreement",
+    "e&m_taxonomy": "NOT_EVALUATED",
+    "reportability": "NOT_EVALUATED",
+    "classification_reason": "PRINCIPAL_ACTION_OPERATIONAL_CHANGE",
+    "category_resolution_reason": "NONE",
+    "reject_stage": "NONE",
+    "reject_reason": "NONE"
+  },
+  "contract_notes": [
+    "Category follows the supported principal action in substantive source content.",
+    "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
+    "RC-91 (section A.72, user decision 2026-12-07): an agreement or memorandum of understanding on a technology with no pilot, demonstration, test or use reported is TECHNOLOGY_COOPERATION_AGREEMENT (OPERATIONAL_CHANGE); with a reported pilot or use it is TECHNOLOGY_TRIAL_OR_DEPLOYMENT."
+  ]
+}

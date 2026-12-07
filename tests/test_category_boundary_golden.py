@@ -1,7 +1,10 @@
 """RC-63/RC-66 Category boundary Golden (section L): project steps, statistics, plans,
 non-transport station services and activities about a technology have no
 Category-defining action; a technology deployment on an operating line stays
-technical development (near-boundary positive, G101).
+technical development (near-boundary positive, G107, G108). RC-91: passenger
+payment services, carriers' passenger mobile coverage (G101, G127-G129) and
+technology agreements without a pilot (G130) are operations; technology put
+into use stays technical development (G131-G133).
 
 The cases run through the same Classifier Golden harness as the locked Category
 population, but they are kept in their own manifest so the sealed acceptance
@@ -33,7 +36,7 @@ BOUNDARY_ACTIONS = {
     "G98": "STATEMENT_OR_COMMENTARY",  # criticism of an earlier selection
     "G99": "EVENT_OR_EXHIBITION",  # technical exchange meeting
     "G100": "PRE_SERVICE_OR_ACCEPTANCE_TEST",  # pre-opening signalling tests
-    "G101": "TECHNOLOGY_TRIAL_OR_DEPLOYMENT",  # 5G on operating lines
+    "G101": "PASSENGER_MOBILE_COVERAGE",  # carrier 5G on operating lines (RC-91 supersedes RC-66)
     "G102": "DRILL_OR_TRAINING",  # emergency drill
     "G103": "PROJECT_STEP",  # funding request
     "G104": "PROJECT_STEP",  # opening delay
@@ -63,6 +66,14 @@ BOUNDARY_ACTIONS = {
     "G125": "NETWORK_EQUIPMENT_INSPECTION",  # all-line inspection (Daegu)
     # RC-87 (section A.68, user decision 2026-11-25).
     "G126": "FAILURE_SERVICE_DISRUPTION",  # fault closure with replacement buses (Warsaw M1)
+    # RC-91 (section A.72, user decisions 2026-12-07).
+    "G127": "PAYMENT_SERVICE",  # foreign payment app at ticket machines (Busan, LINE Pay Taiwan)
+    "G128": "PASSENGER_MOBILE_COVERAGE",  # carrier 5G+ in 18 stations (Madrid, Movistar)
+    "G129": "PASSENGER_MOBILE_COVERAGE",  # host network and carrier in tunnels (New York, Boldyn and Verizon)
+    "G130": "TECHNOLOGY_COOPERATION_AGREEMENT",  # AI agreement, no pilot (Daegu)
+    "G131": "TECHNOLOGY_TRIAL_OR_DEPLOYMENT",  # AI and AR smart glasses inspection (Sanying line, Yingge)
+    "G132": "TECHNOLOGY_TRIAL_OR_DEPLOYMENT",  # anti-collision trams in service (Krakow)
+    "G133": "TECHNOLOGY_TRIAL_OR_DEPLOYMENT",  # smartphone game for equipment inspection (Tokyo Metro)
 }
 # RC-86: the amount and scope a PROCUREMENT_AUTHORIZATION case states (text of its first sentence).
 BOUNDARY_AUTHORIZATION_TERMS = {
@@ -93,7 +104,8 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         ids = [entry["case_id"] for entry in MANIFEST["cases"]]
         self.assertEqual(ids, ["G92", "G93", "G94", "G95", "G96", "G97", "G98", "G99", "G100", "G101", "G102", "G103", "G104", "G105", "G106", "G107", "G108", "G109",
                                "G110", "G111", "G112", "G113", "G114", "G115", "G116", "G117", "G118", "G119",
-                               "G120", "G121", "G122", "G123", "G124", "G125", "G126"])
+                               "G120", "G121", "G122", "G123", "G124", "G125", "G126",
+                               "G127", "G128", "G129", "G130", "G131", "G132", "G133"])
         self.assertEqual(MANIFEST["case_count"], len(ids))
         self.assertTrue(MANIFEST["category_acceptance_population_excluded"])
         self.assertTrue(set(ids).isdisjoint(entry["case_id"] for entry in locked["cases"]))
@@ -126,10 +138,12 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         assigned = [entry for entry in MANIFEST["cases"] if entry["category_family"] != "CATEGORY_UNRESOLVED"]
         self.assertEqual(
             [(entry["case_id"], entry["category_family"]) for entry in assigned],
-            [("G101", "TECHNICAL_DEVELOPMENT"), ("G107", "TECHNICAL_DEVELOPMENT"), ("G108", "TECHNICAL_DEVELOPMENT"), ("G109", "OPERATIONAL_CHANGE"),
+            [("G101", "OPERATIONAL_CHANGE"), ("G107", "TECHNICAL_DEVELOPMENT"), ("G108", "TECHNICAL_DEVELOPMENT"), ("G109", "OPERATIONAL_CHANGE"),
              ("G110", "OPERATIONAL_CHANGE"), ("G115", "INCIDENT"), ("G116", "OPERATIONAL_CHANGE"), ("G117", "OPERATIONAL_CHANGE"),
              ("G118", "PROCUREMENT"), ("G120", "INCIDENT"), ("G122", "OPERATIONAL_CHANGE"), ("G123", "PROCUREMENT"),
-             ("G125", "OPERATIONAL_CHANGE"), ("G126", "INCIDENT")],
+             ("G125", "OPERATIONAL_CHANGE"), ("G126", "INCIDENT"),
+             ("G127", "OPERATIONAL_CHANGE"), ("G128", "OPERATIONAL_CHANGE"), ("G129", "OPERATIONAL_CHANGE"), ("G130", "OPERATIONAL_CHANGE"),
+             ("G131", "TECHNICAL_DEVELOPMENT"), ("G132", "TECHNICAL_DEVELOPMENT"), ("G133", "TECHNICAL_DEVELOPMENT")],
         )
         for entry in assigned:
             fixture = json.loads((GOLDEN / entry["file"]).read_text(encoding="utf-8"))
@@ -150,7 +164,7 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         from src.weekly_report.report_service import FORMAL_REPORT_SECTIONS
 
         sections = dict(FORMAL_REPORT_SECTIONS)
-        for case_id in ("G101", "G107", "G108"):
+        for case_id in ("G107", "G108", "G131", "G132", "G133"):
             entry = next(item for item in MANIFEST["cases"] if item["case_id"] == case_id)
             expected = json.loads((GOLDEN / entry["file"]).read_text(encoding="utf-8"))["expected"]
             with self.subTest(case_id=case_id):
@@ -176,7 +190,7 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         # the action definitions, and Python maps the action to the Category.
         from src.weekly_report.contracts import CategoryPrincipalAction
 
-        self.assertEqual(CATEGORY_SEMANTIC_PROMPT_VERSION, "category-principal-action-v15")
+        self.assertEqual(CATEGORY_SEMANTIC_PROMPT_VERSION, "category-principal-action-v16")
         guidance = "\n".join(classifier_module._CATEGORY_GUIDANCE)
         for action in CategoryPrincipalAction:
             self.assertIn(f"{action.value}:", guidance)
@@ -195,7 +209,15 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         self.assertIn("even when the tested system is signalling, train control, communication or power equipment", guidance)
         self.assertIn("also on a network that is already running", guidance)
         self.assertIn("also when it changes how maintenance, inspection or monitoring is done", guidance)
-        self.assertIn("such as Wi-Fi or mobile network coverage", guidance)
+        self.assertIn("such as on-board Wi-Fi", guidance)
+        self.assertNotIn("mobile network coverage", guidance)
+        # RC-91 (user decisions 2026-12-07).
+        self.assertIn("A new payment method or payment service accepted by ticket machines, fare gates or the fare system is PAYMENT_SERVICE", guidance)
+        self.assertIn("public mobile phone coverage for passengers provided by a mobile carrier or network host is PASSENGER_MOBILE_COVERAGE", guidance)
+        self.assertIn("This action takes precedence over TECHNOLOGY_TRIAL_OR_DEPLOYMENT, SUPPLIER_SYSTEM_ENGAGEMENT and FORMAL_PROCUREMENT_ACTION", guidance)
+        self.assertIn("The operator's own communications systems (train radio, CBTC or other train-control communication, LTE-M or LTE-R", guidance)
+        self.assertIn("and the evidence reports no pilot, demonstration, test, verified result or use of it yet", guidance)
+        self.assertIn("the action is TECHNOLOGY_TRIAL_OR_DEPLOYMENT, also when an agreement is mentioned", guidance)
         self.assertIn("a new line, extension, station or train fleet actually begins carrying passengers", guidance)
         self.assertIn("Choose the action the evidence reports as its news, not a consequence of it", guidance)
         self.assertIn("the action is still PROJECT_STEP", guidance)
@@ -254,6 +276,10 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
                 # RC-86 (section A.67).
                 "FAILURE_SERVICE_DISRUPTION": "INCIDENT",
                 "NETWORK_EQUIPMENT_INSPECTION": "OPERATIONAL_CHANGE",
+                # RC-91 (section A.72).
+                "PAYMENT_SERVICE": "OPERATIONAL_CHANGE",
+                "PASSENGER_MOBILE_COVERAGE": "OPERATIONAL_CHANGE",
+                "TECHNOLOGY_COOPERATION_AGREEMENT": "OPERATIONAL_CHANGE",
             },
         )
         self.assertEqual(
@@ -270,6 +296,45 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
              # RC-86: PROCUREMENT_AUTHORIZATION's outcome without a stated amount and scope.
              "PROCUREMENT_AUTHORIZATION", "NON_RAIL_CONTRACT", "ASSET_DISPOSAL"},
         )
+
+
+class PassengerServiceBoundaryTests(unittest.TestCase):
+    """RC-91 (section A.72): the three user decisions of 2026-12-07 and their counter-examples."""
+
+    def _case(self, case_id):
+        entry = next(item for item in MANIFEST["cases"] if item["case_id"] == case_id)
+        return entry, json.loads((GOLDEN / entry["file"]).read_text(encoding="utf-8"))
+
+    def test_payment_mobile_coverage_and_agreements_are_operations_not_technology(self):
+        from src.weekly_report.contracts import CategoryId
+        from src.weekly_report.report_service import FORMAL_REPORT_SECTIONS
+
+        sections = dict(FORMAL_REPORT_SECTIONS)
+        for case_id in ("G101", "G127", "G128", "G129", "G130"):
+            entry, fixture = self._case(case_id)
+            with self.subTest(case_id=case_id):
+                records = tuple(_materialize_record(candidate) for candidate in fixture["candidates"])
+                result = _classify(entry, fixture, fixture["expected"], records, _materialize_groups(fixture, records))
+                self.assertIs(result.primary_category_id, CategoryId.OPERATIONAL_CHANGE)
+                self.assertEqual(sections[result.primary_category_id], "營運動態")
+
+    def test_counter_examples_stay_in_the_technology_section(self):
+        from src.weekly_report.contracts import CategoryId
+
+        for case_id in ("G131", "G132", "G133"):
+            entry, fixture = self._case(case_id)
+            with self.subTest(case_id=case_id):
+                records = tuple(_materialize_record(candidate) for candidate in fixture["candidates"])
+                result = _classify(entry, fixture, fixture["expected"], records, _materialize_groups(fixture, records))
+                self.assertIs(result.primary_category_id, CategoryId.TECHNICAL_DEVELOPMENT)
+
+    def test_the_operator_own_cbtc_radio_network_stays_procurement(self):
+        # User decision 2026-12-07: the Fortress CBTC radio network (G118) is
+        # the operator's own communications system, unaffected by RC-91.
+        entry, fixture = self._case("G118")
+        records = tuple(_materialize_record(candidate) for candidate in fixture["candidates"])
+        result = _classify(entry, fixture, fixture["expected"], records, _materialize_groups(fixture, records))
+        self.assertEqual(result.primary_category_id.value, "PROCUREMENT")
 
 
 class ScopeEventFocusContractTests(unittest.TestCase):

@@ -1,0 +1,56 @@
+{
+  "case_id": "G129",
+  "name": "neutral_host_subway_cellular_coverage",
+  "description": "Synthetic Category contract case (RC-91, user example: Verizon and Boldyn in New York subway tunnels): a neutral host network company completes cellular coverage in subway tunnels and a carrier joins it.",
+  "origin_type": "SYNTHETIC_CONTRACT_CASE",
+  "origin_reference": null,
+  "run_context": {
+    "report_type": "weekly",
+    "period_start": "2026-11-30",
+    "period_end": "2026-12-06",
+    "region_mode": "global"
+  },
+  "candidates": [
+    {
+      "candidate_id": "C1",
+      "title": "Subway tunnels get cellular service as carrier joins host network",
+      "url": "https://fixtures.invalid/g129-neutral_host_subway_cellular_coverage-1",
+      "publisher": "Synthetic Contract Fixture",
+      "published_at": "2026-12-02T08:00:00Z",
+      "discovery_intent": "technology",
+      "search_snippet": "Subway tunnels get cellular service as carrier joins host network.",
+      "source_content": "The network company that holds the concession to build cellular service in the subway said a further section of tunnels between stations now has 4G and 5G coverage. A national mobile carrier joined the shared network, so its customers can make calls and use data on their phones while trains run through the tunnels. The network company installed the radio equipment and cabling in the tunnels under its agreement with the transit authority.",
+      "source_date_facts": [
+        {
+          "raw_date_value": "2026-12-02T08:00:00Z",
+          "date_kind": "ORIGINAL_PUBLICATION",
+          "principal_document_association": "C1",
+          "source_node_or_field_provenance": "source_content.publication_date",
+          "explicit_timezone_or_offset": "Z"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "evidence_state": "EVIDENCE_READY",
+    "scope": "IN_SCOPE",
+    "date_valid": true,
+    "event_identity_expectation": "NOT_EVALUATED",
+    "event_count_after_dedup": 1,
+    "category_state": "CATEGORY_ASSIGNED",
+    "primary_category_id": "OPERATIONAL_CHANGE",
+    "primary_category": "營運動態",
+    "subtype": "tunnel_cellular_coverage",
+    "e&m_taxonomy": "NOT_EVALUATED",
+    "reportability": "NOT_EVALUATED",
+    "classification_reason": "PRINCIPAL_ACTION_OPERATIONAL_CHANGE",
+    "category_resolution_reason": "NONE",
+    "reject_stage": "NONE",
+    "reject_reason": "NONE"
+  },
+  "contract_notes": [
+    "Category follows the supported principal action in substantive source content.",
+    "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
+    "RC-91 (section A.72, user decision 2026-12-07): a carrier's or network host's public mobile coverage for passengers takes precedence over SUPPLIER_SYSTEM_ENGAGEMENT and FORMAL_PROCUREMENT_ACTION; the operator's own communications systems (G118 CBTC radio network) are unaffected."
+  ]
+}

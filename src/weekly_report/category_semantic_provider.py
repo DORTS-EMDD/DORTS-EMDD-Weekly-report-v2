@@ -33,8 +33,8 @@ from .maiagent_transport import (
 )
 
 
-CATEGORY_SEMANTIC_PROMPT_VERSION = "category-principal-action-v15"
-CATEGORY_SEMANTIC_SCHEMA_VERSION = "category-proposal-v8"
+CATEGORY_SEMANTIC_PROMPT_VERSION = "category-principal-action-v16"
+CATEGORY_SEMANTIC_SCHEMA_VERSION = "category-proposal-v9"
 MAIAGENT_CATEGORY_SEMANTIC_HELPER_VERSION = "maiagent-chatbot-adapter-v2"
 MAIAGENT_CATEGORY_PROVIDER_IDENTIFIER = "maiagent-chatbot-completions"
 MAIAGENT_CATEGORY_MESSAGE_VERSION = "category-full-response-contract-v2"

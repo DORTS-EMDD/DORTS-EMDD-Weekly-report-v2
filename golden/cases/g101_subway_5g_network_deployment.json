@@ -38,14 +38,14 @@
     "event_identity_expectation": "NOT_EVALUATED",
     "event_count_after_dedup": 1,
     "category_state": "CATEGORY_ASSIGNED",
-    "primary_category_id": "TECHNICAL_DEVELOPMENT",
-    "primary_category": "技術新知",
+    "primary_category_id": "OPERATIONAL_CHANGE",
+    "primary_category": "營運動態",
     "subtype": "fifth_generation_network_deployment",
     "e&m_taxonomy": [
       "通訊"
     ],
     "reportability": "REPORTABLE",
-    "classification_reason": "PRINCIPAL_ACTION_TECHNICAL_DEVELOPMENT",
+    "classification_reason": "PRINCIPAL_ACTION_OPERATIONAL_CHANGE",
     "category_resolution_reason": "NONE",
     "reject_stage": "NONE",
     "reject_reason": "NONE"
@@ -53,6 +53,7 @@
   "contract_notes": [
     "Category follows the supported principal action in substantive source content.",
     "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
-    "RC-63: a deployment of a technology on an operating line remains technical development (G49, G64, G84). A subtype that names a leading number spells it out (schema pattern)."
+    "RC-63: a deployment of a technology on an operating line remains technical development (G49, G64, G84). A subtype that names a leading number spells it out (schema pattern).",
+    "RC-91 (section A.72, user decision 2026-12-07) supersedes the RC-66 expectation of this case: a mobile carrier's 5G coverage for passengers in stations and tunnels is PASSENGER_MOBILE_COVERAGE (OPERATIONAL_CHANGE), not technical development. The Evidence is unchanged; only the domain rule changed."
   ]
 }

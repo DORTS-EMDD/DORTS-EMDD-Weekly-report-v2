@@ -732,7 +732,8 @@ left the CLI exit code green.
 * **Exit code.** A `FAILED` delivery makes the CLI exit non-zero.
 * **Automation (GitHub Actions).** A weekly schedule (Mondays 01:00 UTC, the
   preceding Monday-Sunday; amended by section A.40 to Mondays 06:30
-  Asia/Taipei and the Asia/Taipei week) runs only when the repository variable
+  Asia/Taipei and the Asia/Taipei week, and on 2026-12-07 by section A.72 to
+  Mondays 01:17 Asia/Taipei) runs only when the repository variable
   `WEEKLY_REPORT_SCHEDULE` is `enabled`. Email is sent only on an explicit
   opt-in: the dispatch input `send_email`, or the repository variable
   `LIVE_EMAIL_SEND=1` for scheduled runs; otherwise `LIVE_EMAIL_SEND=0`. The
@@ -2188,9 +2189,11 @@ operators `after:start before:end+1`, RSS publication filter with one day of
 slack); TemporalRule compares each source's own calendar date with the
 inclusive dates; Delivery's period identity (RC-55) is the same dates.
 
-**Schedule.** `cron: "30 6 * * 1"` with `timezone: "Asia/Taipei"`: Mondays 06:30
-Taipei, off the top of the hour. A run takes about an hour, so the report
-normally arrives before 08:00. Still gated by `WEEKLY_REPORT_SCHEDULE`
+**Schedule.** `cron: "17 1 * * 1"` with `timezone: "Asia/Taipei"`: Mondays 01:17
+Taipei, off the top of the hour (from 2026-12-07, section A.72). Revision
+record: until 2026-12-07 the schedule was `cron: "30 6 * * 1"`, Mondays 06:30
+Taipei, chosen so that a run of about an hour arrived before 08:00; it moved to
+01:17 because GitHub delayed scheduled runs by about five hours. Still gated by `WEEKLY_REPORT_SCHEDULE`
 (schedule) and `LIVE_EMAIL_SEND` (scheduled email), both repository variables.
 
 **Subscription.** Membership is owned by an external mailing list with
@@ -2231,7 +2234,7 @@ and UTC midnight at a week boundary may be outside both weeks' discovery.
 ```text
 REPORTING_WEEK = [MONDAY 00:00, NEXT MONDAY 00:00) ASIA/TAIPEI, SHOWN AS MONDAY..SUNDAY
 REPORTING_WEEK_OWNER = production_runner.default_period (ASIA/TAIPEI DATE OF THE RUN INSTANT)
-WEEKLY_SCHEDULE = MONDAY 06:30 ASIA/TAIPEI (cron "30 6 * * 1", timezone "Asia/Taipei")
+WEEKLY_SCHEDULE = MONDAY 01:17 ASIA/TAIPEI (cron "17 1 * * 1", timezone "Asia/Taipei"; from 2026-12-07, section A.72; previously 06:30, cron "30 6 * * 1")
 SUBSCRIPTION_OWNER = EXTERNAL MAILING LIST; V2 KNOWS ONLY THE CONFIGURED DISTRIBUTION ADDRESSES
 GO_LIVE_GATE = SATISFIED 2026-11-04 (CONTROLLED CANARY RUN 41765559889); DEFAULT_RECIPIENTS = EXTERNAL MAILING LIST
 ```
@@ -4703,6 +4706,83 @@ TECHNOLOGY_TEST_MODE = recall test only, LIVE_EMAIL_SEND=0 required (RC-90)
 RUN_DIGEST = observation only, printed last in production and recall jobs (RC-90)
 ```
 
+### A.72 RC-91 Passenger payment, passenger mobile coverage and technology agreements are operations; semantic-match observation; schedule 01:17 (2026-12-07, user decisions)
+
+* **Category (user decisions 2026-12-07).** Implemented as RC-80: the helper
+  chooses a principal action from the closed list and the Classifier's fixed
+  table `PRINCIPAL_ACTION_CATEGORY` decides the Category. Three actions are
+  added, each mapped to `OPERATIONAL_CHANGE` (營運動態):
+  * `PAYMENT_SERVICE`: ticket machines, fare gates, validators or the fare
+    system begin to accept (or are announced to accept) a new payment method or
+    payment service for passengers, also when it uses a new technology (user
+    example: Busan ticket machines accept LINE Pay Taiwan). Fare levels and
+    ticket products stay `SERVICE_CHANGE`; a procurement or engagement for fare
+    collection equipment stays procurement.
+  * `PASSENGER_MOBILE_COVERAGE`: a mobile carrier or network host provides,
+    extends, upgrades or completes public mobile phone coverage (4G, LTE, 5G,
+    5G+) for passengers' own phones in stations, platforms, tunnels or trains,
+    including the agreement, concession or contract for it (user examples:
+    Verizon and Boldyn in New York, Movistar 5G+ in 18 Madrid stations). It
+    takes precedence over technology deployment, supplier engagement and formal
+    procurement. The operator's own communications systems (train radio, CBTC or
+    other train-control communication, LTE-M or LTE-R, dedicated tunnel or
+    operational networks) are unaffected: Fortress's CBTC radio network in New
+    York stays procurement (G118).
+  * `TECHNOLOGY_COOPERATION_AGREEMENT`: an agreement, memorandum of
+    understanding, letter of intent or partnership on a technology, method or
+    material with no pilot, demonstration, test, verified result or use reported
+    (user example: Daegu Transportation Corporation and 위세아이텍). With a
+    reported pilot, demonstration, verified result or use the action stays
+    `TECHNOLOGY_TRIAL_OR_DEPLOYMENT`; selection for a funding or demonstration
+    programme stays `PROJECT_STEP` (gold #25).
+  * `TECHNOLOGY_TRIAL_OR_DEPLOYMENT` no longer names mobile network coverage as a
+    passenger amenity (on-board Wi-Fi remains, G108 unchanged) and points to the
+    three actions. Counter-examples that stay 技術新知: AI and AR smart-glasses
+    inspection at Yingge station of the Sanying line, Kraków trams with an
+    anti-collision system in passenger service, Tokyo Metro's smartphone game
+    that helps equipment inspection.
+  * Category prompt `category-principal-action-v16`, schema
+    `category-proposal-v9` (the action enum); Python validation, observation
+    record and Reportability unchanged.
+  * Golden (`category_boundary_manifest.json`, 42 cases): G127 payment app at
+    ticket machines, G128 carrier 5G+ in stations, G129 host network and carrier
+    in tunnels, G130 AI agreement without a pilot (all 營運動態); G131 smart
+    glasses, G132 anti-collision trams, G133 inspection game (all 技術新知).
+    G101 (a carrier's 5G coverage in the stations and tunnels of operating
+    lines) changes from 技術新知 to 營運動態: the user decision supersedes the
+    RC-66 expectation; its Evidence is unchanged.
+* **Same-event readable source (user question 2026-12-07; no new mechanism).**
+  Evidence is decided per candidate and Event Identity groups only
+  `EVIDENCE_READY` records, so an event whose one candidate cannot be read
+  (`FETCH_TRANSPORT`, HTTP 403) is carried by any other readable candidate of
+  the same event; no Evidence-side same-event decision is added (it would
+  duplicate Event Identity before Dedup). Recall item #42 (韓國鐵道技術研究院
+  車載鋼軌影像檢測, 11-16..11-22) was missed in Run 46897932194 because neither
+  of its two candidates became `EVIDENCE_READY`: 국토일보 failed at
+  `FETCH_TRANSPORT`, and 정보통신신문 (koit.co.kr) was read but rejected at
+  `SEMANTIC_MATCH` (`SOURCE_PAGE_MISMATCH`, 「來源比對不符」): the
+  `evidence_source_candidate_match` check did not return `SAME_EVENT` for the
+  page against its own candidate title. Accepting a page the check did not match
+  would be a rescue and is not done. Observation only: the selection audit
+  records `evidence.semantic_match` (`relation`, `response_validation_result`,
+  `error_type`; allowlisted values, no text) for `SEMANTIC_MATCH` rejections,
+  because the audit could not tell whether the check said `DIFFERENT_EVENT` or
+  `UNCERTAIN` or gave no valid answer. Offline tests lock the readable-member
+  behaviour.
+* **Schedule (2026-12-07).** The weekly schedule is Mondays 01:17 Asia/Taipei
+  (`cron: "17 1 * * 1"`, timezone unchanged), moved from 06:30 because GitHub
+  delayed scheduled runs by about five hours; `default_period` still reports
+  the previous Monday..Sunday (section A.40).
+
+```text
+CATEGORY_PROMPT_VERSION = category-principal-action-v16, schema category-proposal-v9 (RC-91)
+PAYMENT_SERVICE = OPERATIONAL_CHANGE; PASSENGER_MOBILE_COVERAGE = OPERATIONAL_CHANGE; TECHNOLOGY_COOPERATION_AGREEMENT = OPERATIONAL_CHANGE (RC-91)
+OPERATOR_OWN_COMMUNICATIONS = unaffected (CBTC radio network stays procurement, G118)
+SAME_EVENT_READABLE_SOURCE = existing behaviour (Event Identity groups READY records only); no Evidence-side substitute
+SELECTION_AUDIT_SEMANTIC_MATCH = observation only (RC-91)
+WEEKLY_SCHEDULE = MONDAY 01:17 ASIA/TAIPEI (cron "17 1 * * 1"), from 2026-12-07; previously 06:30
+```
+
 ### Shared production workflow
 
 正式 application composition 的唯一 owner 為 `ReportApplication`，其唯一正式
@@ -6190,6 +6270,14 @@ stops or shortens a running line is 事故事件 also when the evidence reports
 replacement buses; the replacement transport of a closed section is 營運動態
 only for a planned closure or a closure after an external safety risk was
 discovered.
+
+RC-91 (2026-12-07, user decisions, section A.72): a new payment method or
+payment service at ticket machines, gates or the fare system, a mobile
+carrier's or network host's phone coverage for passengers in stations or
+tunnels, and a technology agreement or memorandum of understanding with no
+pilot, demonstration or use yet are 營運動態, not 技術新知. The operator's own
+communications systems are unaffected, and a technology put into use (also for
+inspection or maintenance) stays 技術新知.
 
 Classifier 是唯一 Category owner，且只對已完成 Evidence、Scope、Temporal
 及 Event Identity / Dedup 的 authoritative Event Group 作出一次 Category

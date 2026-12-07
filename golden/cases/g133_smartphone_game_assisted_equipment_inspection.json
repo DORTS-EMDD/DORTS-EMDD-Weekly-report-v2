@@ -1,0 +1,56 @@
+{
+  "case_id": "G133",
+  "name": "smartphone_game_assisted_equipment_inspection",
+  "description": "Synthetic Category contract case (RC-91 counter-example, user example: Tokyo Metro smartphone game helping equipment inspection): a metro operator puts into use a smartphone game whose players photograph station equipment for its inspection.",
+  "origin_type": "SYNTHETIC_CONTRACT_CASE",
+  "origin_reference": null,
+  "run_context": {
+    "report_type": "weekly",
+    "period_start": "2026-11-30",
+    "period_end": "2026-12-06",
+    "region_mode": "global"
+  },
+  "candidates": [
+    {
+      "candidate_id": "C1",
+      "title": "Metro operator uses smartphone game to help inspect station equipment",
+      "url": "https://fixtures.invalid/g133-smartphone_game_assisted_equipment_inspection-1",
+      "publisher": "Synthetic Contract Fixture",
+      "published_at": "2026-12-02T08:00:00Z",
+      "discovery_intent": "technology",
+      "search_snippet": "Metro operator uses smartphone game to help inspect station equipment.",
+      "source_content": "The metro operator has started using a smartphone game in which players photograph station equipment such as signs, lighting and handrails while playing. The photographs are sent to the operator and analysed to find damaged or dirty equipment, which staff then repair. The operator developed the game with a game company and said the photographs have already helped it find equipment defects at several stations.",
+      "source_date_facts": [
+        {
+          "raw_date_value": "2026-12-02T08:00:00Z",
+          "date_kind": "ORIGINAL_PUBLICATION",
+          "principal_document_association": "C1",
+          "source_node_or_field_provenance": "source_content.publication_date",
+          "explicit_timezone_or_offset": "Z"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "evidence_state": "EVIDENCE_READY",
+    "scope": "IN_SCOPE",
+    "date_valid": true,
+    "event_identity_expectation": "NOT_EVALUATED",
+    "event_count_after_dedup": 1,
+    "category_state": "CATEGORY_ASSIGNED",
+    "primary_category_id": "TECHNICAL_DEVELOPMENT",
+    "primary_category": "技術新知",
+    "subtype": "crowdsourced_inspection_game_deployment",
+    "e&m_taxonomy": "NOT_EVALUATED",
+    "reportability": "NOT_EVALUATED",
+    "classification_reason": "PRINCIPAL_ACTION_TECHNICAL_DEVELOPMENT",
+    "category_resolution_reason": "NONE",
+    "reject_stage": "NONE",
+    "reject_reason": "NONE"
+  },
+  "contract_notes": [
+    "Category follows the supported principal action in substantive source content.",
+    "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
+    "RC-91 (section A.72, user decision 2026-12-07): counter-example: a new inspection method in use, developed with a partner company, remains TECHNOLOGY_TRIAL_OR_DEPLOYMENT (TECHNICAL_DEVELOPMENT), not TECHNOLOGY_COOPERATION_AGREEMENT."
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "case_id": "G132",
+  "name": "tram_anti_collision_system_in_service",
+  "description": "Synthetic Category contract case (RC-91 counter-example, user example: Krakow tram anti-collision system in passenger service): trams with an anti-collision assistance system begin carrying passengers.",
+  "origin_type": "SYNTHETIC_CONTRACT_CASE",
+  "origin_reference": null,
+  "run_context": {
+    "report_type": "weekly",
+    "period_start": "2026-11-30",
+    "period_end": "2026-12-06",
+    "region_mode": "global"
+  },
+  "candidates": [
+    {
+      "candidate_id": "C1",
+      "title": "Trams with anti-collision system enter passenger service",
+      "url": "https://fixtures.invalid/g132-tram_anti_collision_system_in_service-1",
+      "publisher": "Synthetic Contract Fixture",
+      "published_at": "2026-12-02T08:00:00Z",
+      "discovery_intent": "technology",
+      "search_snippet": "Trams with anti-collision system enter passenger service.",
+      "source_content": "The city's tram operator has put trams equipped with an anti-collision assistance system into passenger service. The system uses cameras and radar to detect obstacles, other trams and pedestrians ahead and automatically brakes the tram if the driver does not react. The operator said the system was tested on the network before the trams began carrying passengers.",
+      "source_date_facts": [
+        {
+          "raw_date_value": "2026-12-02T08:00:00Z",
+          "date_kind": "ORIGINAL_PUBLICATION",
+          "principal_document_association": "C1",
+          "source_node_or_field_provenance": "source_content.publication_date",
+          "explicit_timezone_or_offset": "Z"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "evidence_state": "EVIDENCE_READY",
+    "scope": "IN_SCOPE",
+    "date_valid": true,
+    "event_identity_expectation": "NOT_EVALUATED",
+    "event_count_after_dedup": 1,
+    "category_state": "CATEGORY_ASSIGNED",
+    "primary_category_id": "TECHNICAL_DEVELOPMENT",
+    "primary_category": "技術新知",
+    "subtype": "anti_collision_system_deployment",
+    "e&m_taxonomy": "NOT_EVALUATED",
+    "reportability": "NOT_EVALUATED",
+    "classification_reason": "PRINCIPAL_ACTION_TECHNICAL_DEVELOPMENT",
+    "category_resolution_reason": "NONE",
+    "reject_stage": "NONE",
+    "reject_reason": "NONE"
+  },
+  "contract_notes": [
+    "Category follows the supported principal action in substantive source content.",
+    "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
+    "RC-91 (section A.72, user decision 2026-12-07): counter-example: a safety technology entering passenger service remains TECHNOLOGY_TRIAL_OR_DEPLOYMENT (TECHNICAL_DEVELOPMENT)."
+  ]
+}

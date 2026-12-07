@@ -102,6 +102,12 @@ class CategoryPrincipalAction(StrEnum):
     # RC-86: sale, auction or scrapping of assets.
     ASSET_DISPOSAL = "ASSET_DISPOSAL"
     NORMATIVE_ACTION = "NORMATIVE_ACTION"
+    # RC-91 (section A.72, user decisions 2026-12-07): passenger payment
+    # services, carriers' passenger mobile coverage and technology agreements
+    # without a pilot are operations, not technical development.
+    PAYMENT_SERVICE = "PAYMENT_SERVICE"
+    PASSENGER_MOBILE_COVERAGE = "PASSENGER_MOBILE_COVERAGE"
+    TECHNOLOGY_COOPERATION_AGREEMENT = "TECHNOLOGY_COOPERATION_AGREEMENT"
     PRE_SERVICE_OR_ACCEPTANCE_TEST = "PRE_SERVICE_OR_ACCEPTANCE_TEST"
     PROJECT_STEP = "PROJECT_STEP"
     DRILL_OR_TRAINING = "DRILL_OR_TRAINING"

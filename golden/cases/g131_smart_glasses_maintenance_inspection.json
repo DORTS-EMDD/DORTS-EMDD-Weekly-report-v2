@@ -1,0 +1,56 @@
+{
+  "case_id": "G131",
+  "name": "smart_glasses_maintenance_inspection",
+  "description": "Synthetic Category contract case (RC-91 counter-example, user example: New Taipei Sanying line Yingge station AI and AR smart glasses inspection): maintenance staff use AI and AR smart glasses to inspect station equipment.",
+  "origin_type": "SYNTHETIC_CONTRACT_CASE",
+  "origin_reference": null,
+  "run_context": {
+    "report_type": "weekly",
+    "period_start": "2026-11-30",
+    "period_end": "2026-12-06",
+    "region_mode": "global"
+  },
+  "candidates": [
+    {
+      "candidate_id": "C1",
+      "title": "Light rail station introduces AI and AR smart glasses for equipment inspection",
+      "url": "https://fixtures.invalid/g131-smart_glasses_maintenance_inspection-1",
+      "publisher": "Synthetic Contract Fixture",
+      "published_at": "2026-12-02T08:00:00Z",
+      "discovery_intent": "technology",
+      "search_snippet": "Light rail station introduces AI and AR smart glasses for equipment inspection.",
+      "source_content": "The light rail operator has started using smart glasses with augmented reality and artificial intelligence for equipment inspections at one station of the line. Technicians wearing the glasses see inspection steps and equipment data in their field of view, and the AI function recognises equipment and records abnormal readings automatically. The operator said inspection records are now produced directly from the glasses.",
+      "source_date_facts": [
+        {
+          "raw_date_value": "2026-12-02T08:00:00Z",
+          "date_kind": "ORIGINAL_PUBLICATION",
+          "principal_document_association": "C1",
+          "source_node_or_field_provenance": "source_content.publication_date",
+          "explicit_timezone_or_offset": "Z"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "evidence_state": "EVIDENCE_READY",
+    "scope": "IN_SCOPE",
+    "date_valid": true,
+    "event_identity_expectation": "NOT_EVALUATED",
+    "event_count_after_dedup": 1,
+    "category_state": "CATEGORY_ASSIGNED",
+    "primary_category_id": "TECHNICAL_DEVELOPMENT",
+    "primary_category": "技術新知",
+    "subtype": "smart_glasses_inspection_deployment",
+    "e&m_taxonomy": "NOT_EVALUATED",
+    "reportability": "NOT_EVALUATED",
+    "classification_reason": "PRINCIPAL_ACTION_TECHNICAL_DEVELOPMENT",
+    "category_resolution_reason": "NONE",
+    "reject_stage": "NONE",
+    "reject_reason": "NONE"
+  },
+  "contract_notes": [
+    "Category follows the supported principal action in substantive source content.",
+    "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
+    "RC-91 (section A.72, user decision 2026-12-07): counter-example: a technology put into use for inspection or maintenance remains TECHNOLOGY_TRIAL_OR_DEPLOYMENT (TECHNICAL_DEVELOPMENT)."
+  ]
+}
