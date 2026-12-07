@@ -482,6 +482,27 @@ class InvariantAndPrivacyTests(_Base):
                 self.assertEqual((receipt.status, sender.opened), (DeliveryStatus.FAILED, []))
                 self.assertTrue(receipt.failure_signature.startswith("LEDGER:"))
 
+    def test_unreadable_ledger_signature_names_the_http_status(self):
+        for failure, expected in (
+            (LedgerUnavailable("HTTP_401"), "LEDGER:LedgerUnavailable:HTTP_401"),
+            (LedgerUnavailable("HTTP_503"), "LEDGER:LedgerUnavailable:HTTP_503"),
+            (LedgerUnavailable("TimeoutError"), "LEDGER:LedgerUnavailable:HTTP_NONE"),
+            (LedgerUnavailable("UNPARSEABLE_RESPONSE"), "LEDGER:LedgerUnavailable:HTTP_NONE"),
+            (LedgerUnavailable(""), "LEDGER:LedgerUnavailable:HTTP_NONE"),
+        ):
+            with self.subTest(expected):
+                self.setUp()
+
+                def refuse(path, failure=failure):
+                    raise failure
+
+                self.store.read = refuse
+                sender = FakeSender()
+                receipt = self.run_delivery(sender, "run1")
+                self.assertEqual((receipt.status, sender.opened), (DeliveryStatus.FAILED, []))
+                self.assertEqual(receipt.failure_signature, expected)
+                self.assertEqual(self.store.files, {})  # nothing was written
+
     def test_receipt_rejects_unsafe_observation_lines(self):
         from src.weekly_report.delivery import DeliveryIdentity
 

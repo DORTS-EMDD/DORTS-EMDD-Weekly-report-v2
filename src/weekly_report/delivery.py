@@ -64,10 +64,10 @@ class DeliveryFailurePhase(StrEnum):
     RELEASE = "RELEASE"
 
 
-# PHASE:ExceptionType[:SMTP reply code]; fixed tokens and digits only, so no
+# PHASE:ExceptionType[:SMTP reply code | :HTTP_nnn | :HTTP_NONE]; fixed tokens and digits only, so no
 # server text, credential or address can travel in it.
 _FAILURE_SIGNATURE = re.compile(
-    rf"(?:{'|'.join(phase.value for phase in DeliveryFailurePhase)}):[A-Za-z_][A-Za-z0-9_]{{0,63}}(?::[1-5][0-9]{{2}})?"
+    rf"(?:{'|'.join(phase.value for phase in DeliveryFailurePhase)}):[A-Za-z_][A-Za-z0-9_]{{0,63}}(?::(?:[1-5][0-9]{{2}}|HTTP_(?:[0-9]{{3}}|NONE)))?"
 )
 
 # Section A.39 constants.
@@ -189,6 +189,21 @@ def _signature(phase: DeliveryFailurePhase, failure_class: str, code: int | None
     signature = f"{phase.value}:{failure_class}"
     if isinstance(code, int) and not isinstance(code, bool) and 100 <= code <= 599:
         signature += f":{code}"
+    return signature if _FAILURE_SIGNATURE.fullmatch(signature) else f"{phase.value}:UNKNOWN"
+
+
+def _ledger_signature(phase: DeliveryFailurePhase, failure: BaseException) -> str:
+    """A ledger failure's safe signature; an unreachable ledger also names the HTTP status.
+
+    ``LEDGER:LedgerUnavailable:HTTP_401``; ``HTTP_NONE`` when the failure carries no status
+    (a transport error, an unparseable response, an unconfirmed write).
+    """
+
+    if not isinstance(failure, LedgerUnavailable):
+        return _signature(phase, type(failure).__name__)
+    detail = str(failure)
+    status = detail if re.fullmatch(r"HTTP_[0-9]{3}", detail) else "HTTP_NONE"
+    signature = f"{phase.value}:LedgerUnavailable:{status}"
     return signature if _FAILURE_SIGNATURE.fullmatch(signature) else f"{phase.value}:UNKNOWN"
 
 
@@ -395,7 +410,7 @@ class DeliveryService:
         try:
             ledger, _ = self._read(path, start, end)
         except (LedgerUnavailable, LedgerInvariantError) as exc:
-            run.fail(_signature(DeliveryFailurePhase.LEDGER, type(exc).__name__))
+            run.fail(_ledger_signature(DeliveryFailurePhase.LEDGER, exc))
             run.counts["not_reached"] = len(keys)
             return DeliveryStatus.FAILED, None
         if ledger is not None and ledger.key_id != expected_key_id:
@@ -411,7 +426,7 @@ class DeliveryService:
             except _ReleaseRefused:
                 run.fail(_signature(DeliveryFailurePhase.RELEASE, "ReleaseRefused"))
             except (LedgerUnavailable, LedgerConflict, LedgerInvariantError) as exc:
-                run.fail(_signature(DeliveryFailurePhase.RELEASE, type(exc).__name__))
+                run.fail(_ledger_signature(DeliveryFailurePhase.RELEASE, exc))
 
         eligible = []
         for key, address in keys.items():
@@ -497,7 +512,7 @@ class DeliveryService:
             self._record(path, start, end, key, claim_id, target, run)
         except (LedgerUnavailable, LedgerInvariantError) as exc:
             run.observations[key] = HANDOFF_OBSERVED_UNRECORDED if target is EntryState.SENT else REFUSED_UNRECORDED
-            run.fail(_signature(DeliveryFailurePhase.LEDGER, type(exc).__name__))
+            run.fail(_ledger_signature(DeliveryFailurePhase.LEDGER, exc))
             run.counts["blocked"] += 1
             return
         run.counts["sent" if target is EntryState.SENT else "not_sent"] += 1
