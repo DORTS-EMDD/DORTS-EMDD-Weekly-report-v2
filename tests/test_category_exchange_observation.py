@@ -116,7 +116,7 @@ def _paths():
         return _proposal(request, principal_action="PROJECT_STEP", subtype=None)
 
     def subtype_format(request):
-        return _proposal(request, subtype="5g_wifi_deployment")
+        return _proposal(request, subtype="5G_wifi_deployment")
 
     def citation_invalid(request):
         return _proposal(request, citations=[{"source_ref": "M9", "sentence_ids": ["S1"]}])
@@ -259,7 +259,7 @@ def test_every_path_uses_the_same_record_keys():
         "outcome": "REJECTED", "predicate": "SUBTYPE_FORMAT",
         "technical_failure_class": None, "category_result_state": None,
     }
-    assert records["subtype_format"]["proposal"]["subtype_raw"] == "5g_wifi_deployment"
+    assert records["subtype_format"]["proposal"]["subtype_raw"] == "5G_wifi_deployment"
     assert records["citation_invalid"]["validation"]["predicate"] == "CITATION_INVALID"
     assert records["citation_invalid"]["proposal"]["citations"] == [
         {"source_ref": "M9", "sentence_ids": ["S1"], "omitted_sentence_ids": 0}
@@ -374,7 +374,7 @@ def test_the_semantic_request_fingerprint():
     assert other["semantic_request_fingerprint_sha256"] == fingerprint
     assert other["sources"][0]["candidate_id"] == "cand-b"
     assert all(variant[1]["semantic_request"]["semantic_request_fingerprint_sha256"] != fingerprint for variant in variants)
-    assert record["semantic_request"]["category_prompt_version"] == CATEGORY_SEMANTIC_PROMPT_VERSION == "category-principal-action-v16"
+    assert record["semantic_request"]["category_prompt_version"] == CATEGORY_SEMANTIC_PROMPT_VERSION == "category-principal-action-v17"
 
 
 # 8. Replay terminology: input-equivalent semantic replay only.
@@ -439,14 +439,30 @@ def test_the_report_application_carries_a_gap_record():
     app = _app()
 
     def helper(request):
-        return _proposal(request, subtype="5g_bad")
+        return _proposal(request, subtype="5G_bad")
 
     app._classifier = Classifier(helper)
     result = app.run("selected")
     assert result.category_gap_exchanges
     event_id, record = result.category_gap_exchanges[0]
     assert any(gap.stage == "Category" and gap.subject_id == event_id and gap.failure_class == "SUBTYPE_FORMAT" for gap in result.technical_gaps)
-    assert record["proposal"]["subtype_raw"] == "5g_bad"
+    assert record["proposal"]["subtype_raw"] == "5G_bad"
+
+
+def test_a_subtype_starting_with_a_digit_no_longer_drops_the_event():
+    # RC-92 (section A.73): in Run 47775436248 two carrier 5G events were lost
+    # as Category SUBTYPE_FORMAT gaps; a leading digit is now a valid subtype.
+    app = _app()
+
+    def helper(request):
+        return _proposal(request, subtype="5g_passenger_coverage")
+
+    app._classifier = Classifier(helper)
+    result = app.run("selected")
+    assert not result.category_gap_exchanges
+    assert not any(gap.stage == "Category" for gap in result.technical_gaps)
+    assert result.category_results
+    assert all(item.subtype == "5g_passenger_coverage" for item in result.category_results)
 
 
 # 11. The job-log echo never prints the record.
@@ -458,6 +474,6 @@ def test_the_workflow_echo_does_not_print_the_record():
 
 # 12. No prompt or decision-rule change.
 def test_the_category_prompt_is_unchanged():
-    assert CATEGORY_SEMANTIC_PROMPT_VERSION == "category-principal-action-v16"
+    assert CATEGORY_SEMANTIC_PROMPT_VERSION == "category-principal-action-v17"
     assert CategoryProposalViolation("x", "SUBTYPE_FORMAT").failure_class == "SUBTYPE_FORMAT"
     assert CategoryState.CATEGORY_ASSIGNED.value == "CATEGORY_ASSIGNED"

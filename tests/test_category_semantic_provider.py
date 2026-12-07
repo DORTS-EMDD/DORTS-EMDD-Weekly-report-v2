@@ -154,7 +154,7 @@ def _top_level_assignment_count(module, name):
 
 class CategorySemanticProviderTests(unittest.TestCase):
     def test_authoritative_v7_schema_and_five_field_contract(self):
-        self.assertEqual(CATEGORY_SEMANTIC_SCHEMA_VERSION, "category-proposal-v9")
+        self.assertEqual(CATEGORY_SEMANTIC_SCHEMA_VERSION, "category-proposal-v10")
         Draft202012Validator.check_schema(_CATEGORY_RESPONSE_SCHEMA)
         validator = Draft202012Validator(_CATEGORY_RESPONSE_SCHEMA)
         expected_fields = {"principal_action", "unresolved_reason", "subtype", "announced_opening_date", "authorization_terms", "citations"}
@@ -550,7 +550,7 @@ class MaiAgentCategorySemanticProviderTests(unittest.TestCase):
         self.assertEqual(result.primary_category_id, CategoryId.PROCUREMENT)
         self.assertIsNone(result.subtype)
         self.assertEqual(result.provenance["provider_identifier"], MAIAGENT_CATEGORY_PROVIDER_IDENTIFIER)
-        self.assertEqual(result.provenance["schema_version"], "category-proposal-v9")
+        self.assertEqual(result.provenance["schema_version"], "category-proposal-v10")
         self.assertEqual(result.provenance["prompt_version"], MAIAGENT_CATEGORY_MESSAGE_VERSION)
         self.assertEqual(
             result.provenance["helper_version"],
@@ -692,7 +692,7 @@ class MaiAgentCategorySemanticProviderTests(unittest.TestCase):
         self.assertEqual(len(transport.calls), 1)
 
     def test_maiagent_schema_projection_is_derived_from_the_authoritative_schema(self):
-        self.assertEqual(CATEGORY_SEMANTIC_SCHEMA_VERSION, "category-proposal-v9")
+        self.assertEqual(CATEGORY_SEMANTIC_SCHEMA_VERSION, "category-proposal-v10")
         self.assertEqual(
             _MAIAGENT_CATEGORY_RESPONSE_SCHEMA,
             build_maiagent_category_schema(_CATEGORY_RESPONSE_SCHEMA),

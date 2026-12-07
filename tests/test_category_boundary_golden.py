@@ -3,7 +3,7 @@ non-transport station services and activities about a technology have no
 Category-defining action; a technology deployment on an operating line stays
 technical development (near-boundary positive, G107, G108). RC-91: passenger
 payment services, carriers' passenger mobile coverage (G101, G127-G129) and
-technology agreements without a pilot (G130) are operations; technology put
+technology agreements without a pilot (G130; RC-92 G134, a future demonstration) are operations; technology put
 into use stays technical development (G131-G133).
 
 The cases run through the same Classifier Golden harness as the locked Category
@@ -74,6 +74,7 @@ BOUNDARY_ACTIONS = {
     "G131": "TECHNOLOGY_TRIAL_OR_DEPLOYMENT",  # AI and AR smart glasses inspection (Sanying line, Yingge)
     "G132": "TECHNOLOGY_TRIAL_OR_DEPLOYMENT",  # anti-collision trams in service (Krakow)
     "G133": "TECHNOLOGY_TRIAL_OR_DEPLOYMENT",  # smartphone game for equipment inspection (Tokyo Metro)
+    "G134": "TECHNOLOGY_COOPERATION_AGREEMENT",  # agreement for a future demonstration (Daegu, Run 47775436248)
 }
 # RC-86: the amount and scope a PROCUREMENT_AUTHORIZATION case states (text of its first sentence).
 BOUNDARY_AUTHORIZATION_TERMS = {
@@ -105,7 +106,7 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         self.assertEqual(ids, ["G92", "G93", "G94", "G95", "G96", "G97", "G98", "G99", "G100", "G101", "G102", "G103", "G104", "G105", "G106", "G107", "G108", "G109",
                                "G110", "G111", "G112", "G113", "G114", "G115", "G116", "G117", "G118", "G119",
                                "G120", "G121", "G122", "G123", "G124", "G125", "G126",
-                               "G127", "G128", "G129", "G130", "G131", "G132", "G133"])
+                               "G127", "G128", "G129", "G130", "G131", "G132", "G133", "G134"])
         self.assertEqual(MANIFEST["case_count"], len(ids))
         self.assertTrue(MANIFEST["category_acceptance_population_excluded"])
         self.assertTrue(set(ids).isdisjoint(entry["case_id"] for entry in locked["cases"]))
@@ -143,7 +144,8 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
              ("G118", "PROCUREMENT"), ("G120", "INCIDENT"), ("G122", "OPERATIONAL_CHANGE"), ("G123", "PROCUREMENT"),
              ("G125", "OPERATIONAL_CHANGE"), ("G126", "INCIDENT"),
              ("G127", "OPERATIONAL_CHANGE"), ("G128", "OPERATIONAL_CHANGE"), ("G129", "OPERATIONAL_CHANGE"), ("G130", "OPERATIONAL_CHANGE"),
-             ("G131", "TECHNICAL_DEVELOPMENT"), ("G132", "TECHNICAL_DEVELOPMENT"), ("G133", "TECHNICAL_DEVELOPMENT")],
+             ("G131", "TECHNICAL_DEVELOPMENT"), ("G132", "TECHNICAL_DEVELOPMENT"), ("G133", "TECHNICAL_DEVELOPMENT"),
+             ("G134", "OPERATIONAL_CHANGE")],
         )
         for entry in assigned:
             fixture = json.loads((GOLDEN / entry["file"]).read_text(encoding="utf-8"))
@@ -190,7 +192,7 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         # the action definitions, and Python maps the action to the Category.
         from src.weekly_report.contracts import CategoryPrincipalAction
 
-        self.assertEqual(CATEGORY_SEMANTIC_PROMPT_VERSION, "category-principal-action-v16")
+        self.assertEqual(CATEGORY_SEMANTIC_PROMPT_VERSION, "category-principal-action-v17")
         guidance = "\n".join(classifier_module._CATEGORY_GUIDANCE)
         for action in CategoryPrincipalAction:
             self.assertIn(f"{action.value}:", guidance)
@@ -217,12 +219,16 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         self.assertIn("This action takes precedence over TECHNOLOGY_TRIAL_OR_DEPLOYMENT, SUPPLIER_SYSTEM_ENGAGEMENT and FORMAL_PROCUREMENT_ACTION", guidance)
         self.assertIn("The operator's own communications systems (train radio, CBTC or other train-control communication, LTE-M or LTE-R", guidance)
         self.assertIn("and the evidence reports no pilot, demonstration, test, verified result or use of it yet", guidance)
-        self.assertIn("the action is TECHNOLOGY_TRIAL_OR_DEPLOYMENT, also when an agreement is mentioned", guidance)
+        # RC-92 (user decision 2026-12-07): an agreed future demonstration is not a pilot.
+        self.assertIn("also when it says the parties will pilot, demonstrate or verify it", guidance)
+        self.assertIn("A pilot, demonstration, verification or test that the agreement says will be carried out in the future is not a pilot or deployment that has happened", guidance)
+        self.assertIn("Only when the evidence reports a pilot, demonstration, verification or test that has already started, its result, or the technology in use", guidance)
         self.assertIn("a new line, extension, station or train fleet actually begins carrying passengers", guidance)
         self.assertIn("Choose the action the evidence reports as its news, not a consequence of it", guidance)
         self.assertIn("the action is still PROJECT_STEP", guidance)
         self.assertIn("A service change is the principal action only when the evidence reports the service change itself as its news", guidance)
-        self.assertIn("starts with a letter a-z", guidance)
+        self.assertIn("starts with a letter a-z or a digit 0-9", guidance)
+        self.assertIn("5g_passenger_coverage", guidance)
         # RC-82 (user decision 2026-11-20): announced plans and executive
         # inspections are named under their existing actions (no new action).
         self.assertIn("Selection for a funding, development or demonstration programme", guidance)
@@ -310,7 +316,7 @@ class PassengerServiceBoundaryTests(unittest.TestCase):
         from src.weekly_report.report_service import FORMAL_REPORT_SECTIONS
 
         sections = dict(FORMAL_REPORT_SECTIONS)
-        for case_id in ("G101", "G127", "G128", "G129", "G130"):
+        for case_id in ("G101", "G127", "G128", "G129", "G130", "G134"):
             entry, fixture = self._case(case_id)
             with self.subTest(case_id=case_id):
                 records = tuple(_materialize_record(candidate) for candidate in fixture["candidates"])

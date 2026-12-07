@@ -1,0 +1,56 @@
+{
+  "case_id": "G134",
+  "name": "agreement_for_future_demonstration",
+  "description": "Synthetic Category contract case (RC-92, from Run 47775436248: Daegu Transportation Corporation and an AI company sign an agreement to demonstrate operations optimisation technology): the agreement says the parties will apply and verify the technology in the operating environment; no demonstration has started.",
+  "origin_type": "SYNTHETIC_CONTRACT_CASE",
+  "origin_reference": null,
+  "run_context": {
+    "report_type": "weekly",
+    "period_start": "2026-11-30",
+    "period_end": "2026-12-06",
+    "region_mode": "global"
+  },
+  "candidates": [
+    {
+      "candidate_id": "C1",
+      "title": "AI company and metro operator sign agreement to demonstrate operations optimisation technology",
+      "url": "https://fixtures.invalid/g134-agreement_for_future_demonstration-1",
+      "publisher": "Synthetic Contract Fixture",
+      "published_at": "2026-12-02T08:00:00Z",
+      "discovery_intent": "technology",
+      "search_snippet": "AI company and metro operator sign agreement to demonstrate operations optimisation technology.",
+      "source_content": "An AI and data company and the city's urban rail operator signed a business cooperation agreement on Tuesday. Under the agreement the two organisations will apply and demonstrate artificial intelligence and big data technology for optimising urban rail operations in the actual operating environment. Based on the operator's timetable plans, running records and train diagrams, they will examine whether an operations simulation system fits the field and will verify its performance and effect. The company said it plans to expand the technology to other operators after the demonstration.",
+      "source_date_facts": [
+        {
+          "raw_date_value": "2026-12-02T08:00:00Z",
+          "date_kind": "ORIGINAL_PUBLICATION",
+          "principal_document_association": "C1",
+          "source_node_or_field_provenance": "source_content.publication_date",
+          "explicit_timezone_or_offset": "Z"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "evidence_state": "EVIDENCE_READY",
+    "scope": "IN_SCOPE",
+    "date_valid": true,
+    "event_identity_expectation": "NOT_EVALUATED",
+    "event_count_after_dedup": 1,
+    "category_state": "CATEGORY_ASSIGNED",
+    "primary_category_id": "OPERATIONAL_CHANGE",
+    "primary_category": "營運動態",
+    "subtype": "ai_operations_optimisation_demonstration_agreement",
+    "e&m_taxonomy": "NOT_EVALUATED",
+    "reportability": "NOT_EVALUATED",
+    "classification_reason": "PRINCIPAL_ACTION_OPERATIONAL_CHANGE",
+    "category_resolution_reason": "NONE",
+    "reject_stage": "NONE",
+    "reject_reason": "NONE"
+  },
+  "contract_notes": [
+    "Category follows the supported principal action in substantive source content.",
+    "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
+    "RC-92 (section A.73, user decision 2026-12-07): a pilot, demonstration or verification that an agreement says will be carried out in the future is not a pilot or deployment that has happened; the action is TECHNOLOGY_COOPERATION_AGREEMENT (OPERATIONAL_CHANGE). Only a pilot, demonstration or test that has started, its result, or the technology in use is TECHNOLOGY_TRIAL_OR_DEPLOYMENT."
+  ]
+}

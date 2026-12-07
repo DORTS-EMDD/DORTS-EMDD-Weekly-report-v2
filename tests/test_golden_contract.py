@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 
 from src.weekly_report.contracts import (
+    CATEGORY_SUBTYPE_PATTERN,
     CanonicalCandidate,
     CategoryId,
     CategoryResult,
@@ -298,7 +299,7 @@ class GoldenContractTests(unittest.TestCase):
                     self.assertIsInstance(expected["subtype"], str, fixture["case_id"])
                     self.assertRegex(
                         expected["subtype"],
-                        r"^[a-z][a-z0-9_]{0,63}$",
+                        "^" + CATEGORY_SUBTYPE_PATTERN + "$",
                         fixture["case_id"],
                     )
                 self.assertTrue(expected["classification_reason"], fixture["case_id"])

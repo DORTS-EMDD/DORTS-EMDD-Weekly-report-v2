@@ -512,7 +512,11 @@ class ClassifierTests(unittest.TestCase):
             return response
 
         cases = (
-            ("SUBTYPE_FORMAT", lambda request: assigned(request, subtype="5g_network_deployment")),
+            # RC-92: a leading digit is allowed; capitals, spaces, hyphens and a
+            # leading underscore are still violations.
+            ("SUBTYPE_FORMAT", lambda request: assigned(request, subtype="5G_network_deployment")),
+            ("SUBTYPE_FORMAT", lambda request: assigned(request, subtype="_network_deployment")),
+            ("SUBTYPE_FORMAT", lambda request: assigned(request, subtype="5g-network-deployment")),
             ("SUBTYPE_FORMAT", lambda request: assigned(request, subtype="Network Deployment")),
             ("PRINCIPAL_ACTION", lambda request: assigned(request, principal_action="TECHNOLOGY")),
             ("PRINCIPAL_ACTION", lambda request: assigned(request, principal_action="TECHNICAL_DEVELOPMENT")),
@@ -533,8 +537,10 @@ class ClassifierTests(unittest.TestCase):
                 self.assertEqual(gap.kind, TechnicalGapKind.PROPOSAL_CONTRACT_VIOLATION)
                 self.assertEqual(gap.failure_class, predicate)
 
-        valid = Classifier(_Helper(lambda request: assigned(request, subtype="fifth_generation_network_deployment"))).classify(group, (record,))
-        self.assertEqual(valid.subtype, "fifth_generation_network_deployment")
+        for subtype in ("fifth_generation_network_deployment", "5g_network_deployment", "3d_track_scanning"):
+            with self.subTest(subtype=subtype):
+                valid = Classifier(_Helper(lambda request, subtype=subtype: assigned(request, subtype=subtype))).classify(group, (record,))
+                self.assertEqual(valid.subtype, subtype)
 
     def test_each_cited_sentence_becomes_one_span(self):
         body = "First sentence here. Second sentence here."

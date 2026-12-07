@@ -1,10 +1,10 @@
 {
   "golden_version": "category-boundary-v1",
-  "contract": "docs/ARCHITECTURE_CONTRACT.md section L, RC-63, RC-65, RC-66, RC-67, RC-68, RC-84, RC-85, RC-86, RC-87 and RC-91 boundary clarifications",
+  "contract": "docs/ARCHITECTURE_CONTRACT.md section L, RC-63, RC-65, RC-66, RC-67, RC-68, RC-84, RC-85, RC-86, RC-87, RC-91 and RC-92 boundary clarifications",
   "status": "EXTENSION",
   "category_acceptance_population_excluded": true,
   "note": "Category boundary extension (RC-63). Kept apart from the locked v2-category-lock manifest and its sealed acceptance population, as the taxonomy extension is. Each expected outcome is the section L domain outcome of the case's own Evidence.",
-  "case_count": 42,
+  "case_count": 43,
   "cases": [
     {
       "case_id": "G92",
@@ -299,6 +299,13 @@
       "case_class": "smartphone_game_assisted_equipment_inspection",
       "origin_type": "SYNTHETIC_CONTRACT_CASE",
       "category_family": "TECHNICAL_DEVELOPMENT"
+    },
+    {
+      "case_id": "G134",
+      "file": "cases/g134_agreement_for_future_demonstration.json",
+      "case_class": "agreement_for_future_demonstration",
+      "origin_type": "SYNTHETIC_CONTRACT_CASE",
+      "category_family": "OPERATIONAL_CHANGE"
     }
   ]
 }

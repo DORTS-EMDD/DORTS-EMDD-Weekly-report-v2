@@ -67,6 +67,14 @@ class CategoryResolutionReason(StrEnum):
     SEMANTIC_HELPER_INVALID_RESPONSE = "SEMANTIC_HELPER_INVALID_RESPONSE"
 
 
+# RC-92 (section A.73, user decision 2026-12-07): the only definition of the
+# Category subtype format. Lowercase snake_case that may start with a letter or
+# a digit (5g_passenger_coverage, 3d_track_scanning); the subtype is
+# descriptive only and never changes the mapping. Classifier, the response
+# schema and CategoryResult all use this pattern.
+CATEGORY_SUBTYPE_PATTERN = r"[a-z0-9][a-z0-9_]{0,63}"
+
+
 class CategoryPrincipalAction(StrEnum):
     """RC-80 (section A.61): the closed list the Category helper chooses from.
 
@@ -847,7 +855,7 @@ class CategoryResult:
                 raise ValueError("primary_category must match the canonical display label")
             if self.subtype is not None and (
                 not isinstance(self.subtype, str)
-                or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", self.subtype)
+                or not re.fullmatch(CATEGORY_SUBTYPE_PATTERN, self.subtype)
             ):
                 raise ValueError(
                     "CATEGORY_ASSIGNED subtype must be snake_case when present"

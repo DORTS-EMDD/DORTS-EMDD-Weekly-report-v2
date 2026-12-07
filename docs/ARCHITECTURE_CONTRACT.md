@@ -4783,6 +4783,49 @@ SELECTION_AUDIT_SEMANTIC_MATCH = observation only (RC-91)
 WEEKLY_SCHEDULE = MONDAY 01:17 ASIA/TAIPEI (cron "17 1 * * 1"), from 2026-12-07; previously 06:30
 ```
 
+### A.73 RC-92 Subtypes may start with a digit; an agreed future demonstration is not a pilot (2026-12-07, user decisions)
+
+Review of verification Run 47775436248 (RC-91, branch
+`claude/tech-news-classification-rules-ba7rh1`).
+
+* **Root cause, subtype.** Two carrier 5G events (Movistar 5G+ in Madrid, the
+  New York subway 5G) that main had reported were lost as Category technical
+  gaps `PROPOSAL_CONTRACT_VIOLATION:SUBTYPE_FORMAT`. The subtype pattern
+  `[a-z][a-z0-9_]{0,63}` required a letter first, while the natural subtype of
+  such an event starts with a number (5g_..., 4g_..., 3d_...). The raw subtype
+  is withheld from the public audit when it breaks the format, so the exact
+  value is not observable; a leading digit is the only format difference the
+  prompt itself pointed at ("spell out a leading number").
+* **Decision (user).** The subtype pattern allows a leading digit:
+  `[a-z0-9][a-z0-9_]{0,63}`. Every other limit is unchanged: lowercase ASCII
+  letters, digits and underscores only, at most 64 characters, no capitals,
+  spaces or hyphens, and the subtype is still descriptive metadata that never
+  changes the mapping or the decision. Relaxing the pattern was chosen over
+  normalising in Python because the subtype has no downstream consumer that
+  needs a letter first, and normalisation would make Python rewrite helper
+  output. The pattern has one definition, `contracts.CATEGORY_SUBTYPE_PATTERN`,
+  used by the Classifier, the response schema and `CategoryResult`. The
+  audit's subtype exposure policy (section A.50) is unchanged.
+* **Decision (user), agreements.** A pilot, demonstration, verification or test
+  that an agreement or memorandum says will be carried out in the future is not
+  a pilot or deployment that has happened; such an event is
+  `TECHNOLOGY_COOPERATION_AGREEMENT` (營運動態). Only a pilot, demonstration,
+  verification or test that has already started, its result, or the technology
+  in use is `TECHNOLOGY_TRIAL_OR_DEPLOYMENT`. Root cause: in Run 47775436248 the
+  Daegu Transportation Corporation / 위세아이텍 agreement ("will apply and
+  demonstrate ... in the actual operating environment") was classified
+  `TECHNOLOGY_TRIAL_OR_DEPLOYMENT`; the v16 wording "no pilot ... reported" did
+  not say that a promised future demonstration is not one.
+* Category prompt v17, schema v10 (pattern only); mapping table, owners and
+  other Golden expectations unchanged. Golden G134 (agreement for a future
+  demonstration, from Run 47775436248) is 營運動態.
+
+```text
+CATEGORY_PROMPT_VERSION = category-principal-action-v17, schema category-proposal-v10 (RC-92)
+CATEGORY_SUBTYPE_PATTERN = [a-z0-9][a-z0-9_]{0,63} (RC-92; previously [a-z][a-z0-9_]{0,63})
+AGREED_FUTURE_DEMONSTRATION = TECHNOLOGY_COOPERATION_AGREEMENT = OPERATIONAL_CHANGE (RC-92, Golden G134)
+```
+
 ### Shared production workflow
 
 正式 application composition 的唯一 owner 為 `ReportApplication`，其唯一正式
@@ -6279,6 +6322,11 @@ pilot, demonstration or use yet are 營運動態, not 技術新知. The operator
 communications systems are unaffected, and a technology put into use (also for
 inspection or maintenance) stays 技術新知.
 
+RC-92 (2026-12-07, user decision, section A.73): a pilot, demonstration or
+verification that an agreement says will be carried out in the future is not a
+pilot that has happened; the agreement stays 營運動態. A subtype may start with
+a digit (5g_passenger_coverage); its other limits are unchanged.
+
 Classifier 是唯一 Category owner，且只對已完成 Evidence、Scope、Temporal
 及 Event Identity / Dedup 的 authoritative Event Group 作出一次 Category
 決定。Category 表示來源證實的 event/action factual type。
@@ -6452,7 +6500,8 @@ Rule.
     also for signalling, control, communication or power equipment.
   * Non-transport services on board, as well as at a station, are not
     `OPERATIONAL_CHANGE`.
-  * The subtype guidance states the schema's existing pattern.
+  * The subtype guidance states the schema's existing pattern (since RC-92,
+    section A.73, a leading digit is allowed).
 * **Open user decision (`BLOCKED_USER_DECISION`).** Whether a safety drill or
   training is `OPERATIONAL_CHANGE` (operational governance) or has no
   Category-defining action. Section L does not say, and v6 only says it is

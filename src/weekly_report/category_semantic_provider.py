@@ -20,7 +20,7 @@ from .classifier import (
     Classifier,
     InvalidCategorySemanticResponse,
 )
-from .contracts import CategoryPrincipalAction
+from .contracts import CATEGORY_SUBTYPE_PATTERN, CategoryPrincipalAction
 from .maiagent_transport import (
     MaiAgentHttpResponse,
     MaiAgentJsonHttpTransport,
@@ -33,8 +33,8 @@ from .maiagent_transport import (
 )
 
 
-CATEGORY_SEMANTIC_PROMPT_VERSION = "category-principal-action-v16"
-CATEGORY_SEMANTIC_SCHEMA_VERSION = "category-proposal-v9"
+CATEGORY_SEMANTIC_PROMPT_VERSION = "category-principal-action-v17"
+CATEGORY_SEMANTIC_SCHEMA_VERSION = "category-proposal-v10"
 MAIAGENT_CATEGORY_SEMANTIC_HELPER_VERSION = "maiagent-chatbot-adapter-v2"
 MAIAGENT_CATEGORY_PROVIDER_IDENTIFIER = "maiagent-chatbot-completions"
 MAIAGENT_CATEGORY_MESSAGE_VERSION = "category-full-response-contract-v2"
@@ -81,7 +81,7 @@ _CATEGORY_RESPONSE_SCHEMA: dict[str, Any] = {
                 # `$` may match before a final line terminator. This
                 # lookahead requires the subtype to consume the true
                 # end of the string, matching Classifier.fullmatch.
-                {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}(?![\\s\\S])"},
+                {"type": "string", "pattern": "^" + CATEGORY_SUBTYPE_PATTERN + "(?![\\s\\S])"},
             ]
         },
         # RC-84 (section A.65): the announced opening date the evidence states,
