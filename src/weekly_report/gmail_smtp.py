@@ -19,6 +19,7 @@ import ssl
 from typing import Final
 
 from .delivery import DeliveryFailure, DeliveryFailurePhase, SendOutcome, failure_signature
+from .link_safety import LINK_SAFETY_FOOTER
 from .pdf_renderer import pdf_filename, render_report_pdf
 from .report_service import FinalReportArtifact
 
@@ -201,6 +202,10 @@ def index_for_artifact(artifact: FinalReportArtifact) -> tuple[str, str]:
     note = _ATTACHMENT_NOTE if artifact.events else "詳細內容請參閱附件 PDF。"
     text.extend(("", note))
     html.append(f"<p>{escape(note)}</p>")
+    if artifact.events and artifact.link_safety_checked:
+        # RC-93 (section A.74): only when every displayed link was checked in this run.
+        text.append(LINK_SAFETY_FOOTER)
+        html.append(f'<p style="color:#666666;font-size:small">{escape(LINK_SAFETY_FOOTER)}</p>')
     return "\n".join(text) + "\n", "".join(html)
 
 

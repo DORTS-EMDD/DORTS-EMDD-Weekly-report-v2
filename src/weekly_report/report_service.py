@@ -9,7 +9,7 @@ immutable downstream projections and assembly records.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from enum import StrEnum
 import hashlib
@@ -31,6 +31,7 @@ from .contracts import (
     TaxonomyState,
 )
 from .google_news_links import same_publisher
+from .link_safety import LinkSafetyResult, LinkSafetyStatus
 from .report_workflow import ReportWorkflowResult
 
 
@@ -310,8 +311,20 @@ class FinalReportArtifact:
     # which week the artifact covers.
     period_start: date | None = None
     period_end: date | None = None
+    # RC-93 (section A.74): the run's Safe Browsing status when the check ran
+    # (CHECKED or UNCHECKED; None when no check was configured), and what the
+    # assembly did with each flagged canonical source. Rendering reads only
+    # ``link_safety_checked`` (the footer line); nothing else reads these.
+    link_safety_status: LinkSafetyStatus | None = None
+    link_safety_actions: tuple["LinkSafetyAction", ...] = ()
 
     def __post_init__(self) -> None:
+        if self.link_safety_status is not None:
+            object.__setattr__(self, "link_safety_status", LinkSafetyStatus(self.link_safety_status))
+        actions = tuple(self.link_safety_actions)
+        if any(not isinstance(action, LinkSafetyAction) for action in actions):
+            raise TypeError("FinalReportArtifact link_safety_actions must be LinkSafetyAction values")
+        object.__setattr__(self, "link_safety_actions", actions)
         for field_name in ("report_id", "artifact_id", "artifact_version", "content"):
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():
@@ -349,6 +362,40 @@ class FinalReportArtifact:
     @property
     def no_event(self) -> bool:
         return not self.events
+
+    @property
+    def link_safety_checked(self) -> bool:
+        """RC-93: every displayed source was checked in this run (the footer line)."""
+
+        return self.link_safety_status is LinkSafetyStatus.CHECKED
+
+
+class LinkSafetyActionKind(StrEnum):
+    # Another member of the same Event Group, not flagged, is displayed instead.
+    SUBSTITUTED = "SUBSTITUTED"
+    # No member of the Event Group has an unflagged usable source.
+    REMOVED = "REMOVED"
+
+
+@dataclass(frozen=True, slots=True)
+class LinkSafetyAction:
+    """RC-93: what assembly did with one event whose canonical source was flagged."""
+
+    event_id: str
+    kind: LinkSafetyActionKind
+    flagged_url: str
+    threat_types: tuple[str, ...]
+    replacement_candidate_id: str | None = None
+    replacement_url: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "kind", LinkSafetyActionKind(self.kind))
+        object.__setattr__(self, "threat_types", tuple(self.threat_types))
+        if not self.event_id or not self.flagged_url or not self.threat_types:
+            raise ValueError("LinkSafetyAction requires an event, a flagged URL and threat types")
+        substituted = self.kind is LinkSafetyActionKind.SUBSTITUTED
+        if substituted != (self.replacement_url is not None) or substituted != (self.replacement_candidate_id is not None):
+            raise ValueError("only a SUBSTITUTED action names its replacement")
 
 
 class FormalMetadataFailure(RuntimeError):
@@ -491,8 +538,15 @@ class ReportService:
         *,
         disclosure: ReportDisclosure | None = None,
         period: tuple[date, date] | None = None,
+        link_safety: LinkSafetyResult | None = None,
     ) -> FinalReportArtifact:
         """Assemble only Validation-PASS prose with exact projected metadata.
+
+        RC-93 (section A.74): with a CHECKED ``link_safety`` result, an event
+        whose canonical source was flagged shows the first other member of its
+        Event Group (member order) whose own usable source was not flagged; with
+        none it is left out of the artifact, without any reader-facing note. An
+        UNCHECKED result changes nothing (fail open).
 
         ``ValidationResult`` is imported lazily by callers to keep this owner
         independent from the Validator module.  The method accepts its typed
@@ -503,7 +557,10 @@ class ReportService:
         passed = getattr(validation_result, "passed", None)
         if passed is None or not isinstance(passed, tuple):
             raise TypeError("ReportService assembly requires a ValidationResult")
+        if link_safety is not None and not isinstance(link_safety, LinkSafetyResult):
+            raise TypeError("ReportService link_safety must be a LinkSafetyResult")
         assembled: list[FinalReportBlock] = []
+        link_safety_actions: list[LinkSafetyAction] = []
         for item in passed:
             result = getattr(item, "result", None)
             metadata = getattr(item, "metadata", None)
@@ -520,6 +577,11 @@ class ReportService:
                 )
             if any(not isinstance(getattr(block, name, None), str) or not getattr(block, name).strip() for name in ("headline", "factual_summary", "taipei_insight")):
                 raise ValueError("Validation-PASS item prose is incomplete")
+            if link_safety is not None and link_safety.is_flagged(metadata.source_url):
+                metadata, action = self._apply_link_safety(result, metadata, link_safety)
+                link_safety_actions.append(action)
+                if metadata is None:
+                    continue
             assembled.append(
                 FinalReportBlock(
                     metadata=metadata,
@@ -556,7 +618,7 @@ class ReportService:
         ):
             raise ValueError("ReportService period must be an ordered (start, end) date pair")
         content = self._render_final_content(events, sections, disclosure, period)
-        identity_payload = {
+        identity_payload: dict[str, Any] = {
             "period": None if period is None else [period[0].isoformat(), period[1].isoformat()],
             "disclosure": {
                 "technical_gap_count": disclosure.technical_gap_count,
@@ -587,6 +649,9 @@ class ReportService:
                 for event in events
             ],
         }
+        if link_safety is not None:
+            # RC-93: the footer depends on the status, so the identity does too.
+            identity_payload["link_safety_status"] = link_safety.status.value
         digest = hashlib.sha256(
             json.dumps(identity_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
         ).hexdigest()
@@ -600,7 +665,59 @@ class ReportService:
             disclosure=disclosure,
             period_start=None if period is None else period[0],
             period_end=None if period is None else period[1],
+            link_safety_status=None if link_safety is None else link_safety.status,
+            link_safety_actions=tuple(link_safety_actions),
         )
+
+    @staticmethod
+    def link_safety_source_urls(validation_result: Any) -> tuple[str, ...]:
+        """RC-93: every usable source URL the assembly may display, deduplicated in order.
+
+        For each Validation-PASS event, its projected canonical source first,
+        then each other member's own usable source (member order), so a flagged
+        canonical source can be replaced only by a URL checked in the same query.
+        """
+
+        urls: dict[str, None] = {}
+        for item in getattr(validation_result, "passed", None) or ():
+            metadata = getattr(item, "metadata", None)
+            if isinstance(metadata, FormalReportMetadata):
+                urls.setdefault(metadata.source_url)
+            result = getattr(item, "result", None)
+            for record in getattr(result, "member_records", None) or ():
+                if isinstance(record, EventIdentityRecord) and source_display_for(record) is not None:
+                    urls.setdefault(record.evidence.canonical_source_url)
+        return tuple(urls)
+
+    @staticmethod
+    def _apply_link_safety(
+        result: ReportWorkflowResult,
+        metadata: FormalReportMetadata,
+        link_safety: LinkSafetyResult,
+    ) -> tuple[FormalReportMetadata | None, LinkSafetyAction]:
+        flagged_url = metadata.source_url
+        threat_types = tuple(link_safety.flagged[flagged_url])
+        canonical_id = result.event_group.canonical_candidate_id
+        for record in result.member_records:
+            if record.candidate.candidate_id == canonical_id:
+                continue
+            display = source_display_for(record)
+            url = record.evidence.canonical_source_url
+            # Only a URL checked in this same query and not flagged.
+            if display is None or url not in link_safety.checked_urls or link_safety.is_flagged(url):
+                continue
+            return (
+                replace(metadata, source_url=url, source_display=display),
+                LinkSafetyAction(
+                    metadata.event_id,
+                    LinkSafetyActionKind.SUBSTITUTED,
+                    flagged_url,
+                    threat_types,
+                    replacement_candidate_id=record.candidate.candidate_id,
+                    replacement_url=url,
+                ),
+            )
+        return None, LinkSafetyAction(metadata.event_id, LinkSafetyActionKind.REMOVED, flagged_url, threat_types)
 
     def assemble(self, validation_result: Any) -> FinalReportArtifact:
         """Short alias for the final assembly seam."""
@@ -1002,6 +1119,8 @@ __all__ = [
     "FormalMetadataFailureReason",
     "FormalReportMetadata",
     "FinalReportBlock",
+    "LinkSafetyAction",
+    "LinkSafetyActionKind",
     "FinalReportEvent",
     "FinalReportSection",
     "FinalReportArtifact",

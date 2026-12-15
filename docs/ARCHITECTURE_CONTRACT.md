@@ -3306,6 +3306,7 @@ CATEGORY_PROMPT_VERSION = category-principal-action-v8 (unchanged by RC-69)
 * Selector / Reportability
 * MaiAgent Writer
 * Validator
+* Link Safety（RC-93，§A.74：只擁有本次查詢的 Safe Browsing 判定）
 * Report Service
 * Delivery Service
 * Debug Service
@@ -3327,6 +3328,7 @@ Config
 → Reportability + Ordering
 → MaiAgent
 → Validation
+→ Link Safety（RC-93，§A.74）
 → Report Assembly
 → PDF / Email / Debug
 ```
@@ -4826,6 +4828,87 @@ CATEGORY_SUBTYPE_PATTERN = [a-z0-9][a-z0-9_]{0,63} (RC-92; previously [a-z][a-z0
 AGREED_FUTURE_DEMONSTRATION = TECHNOLOGY_COOPERATION_AGREEMENT = OPERATIONAL_CHANGE (RC-92, Golden G134)
 ```
 
+### A.74 RC-93 Pre-delivery link safety check with Google Safe Browsing (2026-12-15, user decision)
+
+* **Decision (user, 2026-12-15).** Before the report is assembled, every source
+  URL the report may display is checked once with the Google Safe Browsing
+  Lookup API v4 (`threatMatches:find`): threat types `MALWARE`,
+  `SOCIAL_ENGINEERING`, `UNWANTED_SOFTWARE`, `POTENTIALLY_HARMFUL_APPLICATION`;
+  platform `ANY_PLATFORM`; entry type `URL`; deduplicated; at most 500 URLs per
+  request. The key comes from the environment variable `SAFE_BROWSING_API_KEY`
+  and is sent only in the `X-Goog-Api-Key` request header; it never appears in a
+  URL, the run summary, the selection audit, the RunTrace or an exception.
+* **Stage and owners.** A new stage `LinkSafety` runs after the Validator and
+  before Report Service assembly, so the PDF and the email see the same result:
+
+  ```text
+  … → Validator → LinkSafety → Report Service assembly → Delivery
+  ```
+
+  * `LinkSafetyService` (`link_safety.py`) is the sole owner of one mechanical
+    fact: which checked URLs this run's own query flagged, and with which threat
+    types (`LinkSafetyResult`, `CHECKED` or `UNCHECKED` with a reason). It reads
+    no event and decides no event.
+  * ReportService, already the sole owner of the displayed source (section R),
+    collects the URLs (`link_safety_source_urls`: each Validation-PASS event's
+    projected canonical source, then every other member's own usable source in
+    member order) and applies the verdict at assembly: an event whose canonical
+    source is flagged shows the first other member of its Event Group whose own
+    usable source was checked and not flagged (`source_url` and `source_display`
+    from that member, through `source_display_for`); with no such member the
+    event is left out of the artifact (`LinkSafetyAction` `SUBSTITUTED` or
+    `REMOVED`). Nothing else changes: the prose, date, region, Category,
+    Taxonomy and Ordering stay the Validation-PASS values. The replacement is a
+    member Event Identity already grouped into the same event; it is not a new
+    Evidence decision and no other candidate is consulted.
+  * The report carries no warning text for a removed or substituted event
+    (user decision); the selection audit (`selection-audit-v6`) records each
+    flagged URL with its threat types and query time (`link_safety.flagged`)
+    and each event's action (`events[].link_safety`; a removed event ends at
+    `FINAL_REPORT:LINK_SAFETY_FLAGGED`).
+* **Fail open (user decision).** A missing key, an HTTP error, a timeout, a
+  connection error or an unparseable response makes the result `UNCHECKED`
+  (`MISSING_KEY`, `HTTP_<status>`, `TIMEOUT`, `CONNECTION_ERROR`,
+  `INVALID_RESPONSE`); one failed batch makes the whole result `UNCHECKED`. An
+  `UNCHECKED` result removes and substitutes nothing, the report is delivered
+  as assembled, and the run status is `SUCCESS_WITH_TECHNICAL_GAPS` (exit 2).
+  It never fails the run. It is a run-level gap, not a `TechnicalGap` of a
+  candidate or event, so the artifact's `ReportDisclosure` counts are
+  unchanged.
+* **Safe Browsing terms.** Non-commercial use only. Each run queries anew;
+  nothing is cached or kept between runs. A verdict is used only within 30
+  minutes of its query (`LinkSafetyService.fresh`); an older one is
+  `UNCHECKED` (`STALE`). When the check is `CHECKED`, the PDF and the email end
+  with the line 「本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。」;
+  when it is `UNCHECKED` the line is omitted, because the links were not
+  checked. The Markdown artifact and the report content are unchanged.
+* **Run summary.** `link_safety=CHECKED checked=N flagged=M`, or
+  `link_safety=UNCHECKED reason=...`. The RunTrace has a `LinkSafety` stage
+  with counts and the closed status/reason vocabulary only.
+* **Workflow.** The `production` job passes the secret `SAFE_BROWSING_API_KEY`.
+  The dispatch input `link_safety_probe` (default false) runs only the
+  `link-safety-probe` job (the offline gate and every other job are skipped):
+  one lookup by the production `LinkSafetyService` of Google's test URL
+  `http://testsafebrowsing.appspot.com/s/malware.html` (must be flagged) and
+  `https://www.google.com` (must not), with no weekly report, no MaiAgent call
+  and no email. The recall test is not given the key.
+* **Amended clauses.** Section C and the shared production workflow gain the
+  `LinkSafety` stage; section B gains the Link Safety owner; section R:
+  `Final report count = Validation PASS count − events with no unflagged
+  source (RC-93)`.
+
+```text
+LINK_SAFETY_OWNER = LinkSafetyService (verdict); ReportService (displayed source, at assembly)
+LINK_SAFETY_STAGE = after Validator, before Report Service assembly (RC-93)
+LINK_SAFETY_API = Google Safe Browsing Lookup API v4 threatMatches:find; MALWARE, SOCIAL_ENGINEERING, UNWANTED_SOFTWARE, POTENTIALLY_HARMFUL_APPLICATION; ANY_PLATFORM; URL; <= 500 URLs per request
+LINK_SAFETY_KEY = env SAFE_BROWSING_API_KEY, X-Goog-Api-Key header only; never logged or audited
+LINK_SAFETY_FLAGGED = another unflagged member of the same Event Group, else the event is left out; no reader-facing warning
+LINK_SAFETY_FAILURE = fail open: UNCHECKED, nothing removed, SUCCESS_WITH_TECHNICAL_GAPS (exit 2)
+LINK_SAFETY_CACHE = none; verdict used within 30 minutes of its query
+LINK_SAFETY_FOOTER = PDF and email, only when CHECKED
+SELECTION_AUDIT_VERSION = selection-audit-v6 (RC-93)
+```
+
 ### Shared production workflow
 
 正式 application composition 的唯一 owner 為 `ReportApplication`，其唯一正式
@@ -4852,6 +4935,7 @@ RegionRegistry
 → formal metadata prerequisite check / projection preparation
 → ReportWriter
 → Validator
+→ LinkSafety (RC-93, section A.74)
 → Report Service assembly
 → Delivery
 ```
@@ -7977,8 +8061,12 @@ references and relative order.
 ## R. Report / Delivery
 
 ```text
-Final report count = Validation PASS count
+Final report count = Validation PASS count − events with no unflagged source (RC-93, §A.74)
 ```
+
+RC-93 (section A.74): an event whose canonical source the run's Safe Browsing
+query flagged shows another unflagged member's source of the same Event Group,
+or is left out when there is none; an `UNCHECKED` check changes nothing.
 
 0 篇仍建立正式 artifact：
 

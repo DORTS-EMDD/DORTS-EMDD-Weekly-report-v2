@@ -584,6 +584,7 @@ class ReportApplicationTests(TestCase):
         validator=None,
         delivery=None,
         delivery_recipient=None,
+        link_safety=None,
     ) -> ReportApplication:
         plan = _fixture_plan()
         registry = _registry()
@@ -605,6 +606,7 @@ class ReportApplicationTests(TestCase):
             validator=validator,
             delivery=delivery,
             delivery_recipient=delivery_recipient,
+            link_safety=link_safety,
         )
 
     def _reportable_run(self, ordering, *, provider=None, workflow=None, classifier=None):

@@ -38,6 +38,7 @@ from .delivery import DeliveryLedgerAccess, DeliveryReceipt, DeliveryService, Re
 from .delivery_ledger import GitHubContentsLedgerStore
 from .evidence_service import EvidenceService
 from .event_identity import EventIdentity
+from .link_safety import LinkSafetyResult, LinkSafetyService
 from .maiagent_event_identity_provider import build_maiagent_event_identity_provider
 from .gmail_smtp import (
     GmailSmtpConfigurationError,
@@ -414,6 +415,9 @@ class ProductionRunResult:
     # RC-83: the run-level Google News link-resolution gate (STATUS, LINKS,
     # FAILED, RETRIED and, after a retry, FAILED_AFTER_RETRY and WAIT_SECONDS).
     link_resolution_gate: Mapping[str, Any] = field(default_factory=dict)
+    # RC-93 (section A.74): the pre-delivery Safe Browsing check (status with
+    # checked/flagged counts, or UNCHECKED with a reason); empty when not run.
+    link_safety: Mapping[str, Any] = field(default_factory=dict)
     # RC-31: per-candidate selection audit, an observer-only projection of the
     # owners' results (selection_audit.py); never read back by any decision.
     selection_audit: Mapping[str, Any] | None = field(default=None, repr=False, compare=False)
@@ -508,6 +512,19 @@ class ProductionRunResult:
         ):
             raise ValueError("link_resolution_gate must contain non-negative counts and a status")
         object.__setattr__(self, "link_resolution_gate", MappingProxyType(gate))
+        safety = dict(self.link_safety)
+        if safety and (
+            safety.get("status") not in {"CHECKED", "UNCHECKED"}
+            or any(
+                not isinstance(key, str)
+                or isinstance(value, bool)
+                or not isinstance(value, (int, str))
+                or (isinstance(value, int) and value < 0)
+                for key, value in safety.items()
+            )
+        ):
+            raise ValueError("link_safety must contain a status and non-negative counts or a reason")
+        object.__setattr__(self, "link_safety", MappingProxyType(safety))
         details = tuple(self.search_failure_details)
         if any(not isinstance(detail, SearchFailureDiagnostic) for detail in details):
             raise TypeError("search_failure_details must contain SearchFailureDiagnostic values")
@@ -616,6 +633,15 @@ class ProductionRunResult:
                 )
         if self.link_resolution_gate:
             parts.append(f"link_resolution_gate={_format_distribution(self.link_resolution_gate)}")
+        if self.link_safety:
+            # RC-93: "link_safety=CHECKED checked=N flagged=M" or
+            # "link_safety=UNCHECKED reason=..."; never a URL or the key.
+            if self.link_safety["status"] == "CHECKED":
+                parts.append(
+                    f"link_safety=CHECKED checked={self.link_safety['checked']} flagged={self.link_safety['flagged']}"
+                )
+            else:
+                parts.append(f"link_safety=UNCHECKED reason={self.link_safety['reason']}")
         if self.evidence_ready_count is not None:
             parts.append(f"evidence_ready={self.evidence_ready_count}")
             parts.append(f"evidence_rejected={self.evidence_rejected_count or 0}")
@@ -887,6 +913,9 @@ class ProductionRunner:
             validator=validator,
             delivery=delivery if recipient else None,
             delivery_recipient=recipient,
+            # RC-93: the key comes from SAFE_BROWSING_API_KEY; without it the
+            # check is UNCHECKED (MISSING_KEY) and the run is not blocked.
+            link_safety=LinkSafetyService.from_environment(values),
         )
         return cls(
             application,
@@ -1090,8 +1119,16 @@ class ProductionRunner:
         }
         diagnostic_fields.update(evidence_fields)
         technical_gaps = tuple(getattr(result, "technical_gaps", ()) or ())
+        link_safety = getattr(result, "link_safety", None)
+        if isinstance(link_safety, LinkSafetyResult):
+            diagnostic_fields["link_safety"] = link_safety.projection()
+        # RC-93: an UNCHECKED link safety result is fail open (the report is
+        # delivered unchanged) and a disclosed gap of the run, never a failure.
+        link_safety_unchecked = isinstance(link_safety, LinkSafetyResult) and not link_safety.checked
         return ProductionRunResult(
-            ProductionRunStatus.SUCCESS_WITH_TECHNICAL_GAPS if technical_gaps else ProductionRunStatus.SUCCESS,
+            ProductionRunStatus.SUCCESS_WITH_TECHNICAL_GAPS
+            if technical_gaps or link_safety_unchecked
+            else ProductionRunStatus.SUCCESS,
             start,
             end,
             mode,

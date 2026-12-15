@@ -39,7 +39,7 @@ from .category_observation import (
 from .contracts import EvidenceState, ScopeState
 from .evidence_sentences import event_focus_sentences
 
-SELECTION_AUDIT_VERSION = "selection-audit-v5"
+SELECTION_AUDIT_VERSION = "selection-audit-v6"
 STAGES = (
     "EVIDENCE",
     "SCOPE",
@@ -245,6 +245,11 @@ def _event_outcomes(result: Any) -> dict[str, dict[str, Any]]:
     passed = {item.metadata.event_id for item in (validation.passed if validation else ())}
     failed = {item.event_id: item for item in (validation.failed if validation else ())}
     final = {event.event_id: event for event in (result.final_report.events if result.final_report else ())}
+    # RC-93: what assembly did with each event whose canonical source was flagged.
+    link_safety_actions = {
+        action.event_id: action
+        for action in (getattr(result.final_report, "link_safety_actions", ()) if result.final_report else ())
+    }
     try:
         category_gap_exchanges = dict(getattr(result, "category_gap_exchanges", ()) or ())
     except Exception:
@@ -345,12 +350,43 @@ def _event_outcomes(result: Any) -> dict[str, dict[str, Any]]:
         outcome["final_report_included"] = included
         if included:
             outcome["headline"] = final[event_id].headline
-        steps.append(("FINAL_REPORT", None if included else "NOT_REACHED"))
+        action = link_safety_actions.get(event_id)
+        if action is not None:
+            outcome["link_safety"] = _link_safety_action(action)
+        removed = action is not None and _value(action.kind) == "REMOVED"
+        steps.append(("FINAL_REPORT", None if included else ("LINK_SAFETY_FLAGGED" if removed else "NOT_REACHED")))
 
         terminal = next(((stage, reason) for stage, reason in steps if reason is not None), ("FINAL_REPORT", "INCLUDED"))
         outcome["terminal_stage"], outcome["terminal_reason"] = terminal
         outcomes[event_id] = outcome
     return outcomes
+
+
+def _link_safety_action(action: Any) -> dict[str, Any]:
+    return {
+        "action": _value(action.kind),
+        "flagged_url": action.flagged_url,
+        "threat_types": list(action.threat_types),
+        "replacement_candidate_id": action.replacement_candidate_id,
+        "replacement_url": action.replacement_url,
+    }
+
+
+def _link_safety(result: Any) -> dict[str, Any] | None:
+    """RC-93 (section A.74): the run's Safe Browsing check; flagged URLs with
+    threat types and query time. Never the API key (the result does not hold it)."""
+
+    verdict = getattr(result, "link_safety", None)
+    if verdict is None:
+        return None
+    return {
+        **verdict.projection(),
+        "queried_at": verdict.queried_at,
+        "flagged": [
+            {"url": url, "threat_types": list(types), "queried_at": verdict.queried_at}
+            for url, types in sorted(verdict.flagged.items())
+        ],
+    }
 
 
 def build_selection_audit(
@@ -526,6 +562,7 @@ def build_selection_audit(
         "link_resolution_gate": (
             None if getattr(result, "link_resolution_gate", None) is None else result.link_resolution_gate.projection()
         ),
+        "link_safety": _link_safety(result),
         "event_identity_excerpt_limits": getattr(run, "proposal_excerpt_limits", "") or None,
         "event_identity_rejected_members": rejected_members,
         # Section A.34 (observation only): every helper exchange, IDs only, for

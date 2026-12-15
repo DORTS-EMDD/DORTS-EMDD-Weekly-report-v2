@@ -64,6 +64,7 @@ from .report_service import (
 from .writer import ReportWriter, WriterReportBlock
 from .validator import ValidationResult, Validator
 from .delivery import DeliveryReceipt, DeliveryService
+from .link_safety import LinkSafetyResult, LinkSafetyService
 
 
 _Item = TypeVar("_Item")
@@ -242,6 +243,9 @@ class ReportApplicationResult:
     formal_metadata: tuple[FormalReportMetadata, ...] | None = None
     writer_blocks: tuple[WriterReportBlock, ...] | None = None
     validation_result: ValidationResult | None = None
+    # RC-93 (section A.74): the Safe Browsing verdict applied at assembly;
+    # None when no check was configured or the stage was not reached.
+    link_safety: LinkSafetyResult | None = None
     final_report: FinalReportArtifact | None = None
     delivery_result: DeliveryReceipt | None = None
     # RC-6: subjects left unfinished by a technical failure; never a Domain
@@ -576,6 +580,11 @@ class ReportApplicationResult:
                 raise TypeError("ReportApplicationResult validation_result must be typed")
         object.__setattr__(self, "validation_result", validation_result)
 
+        link_safety = self.link_safety
+        if link_safety is not None:
+            if validation_result is None or not isinstance(link_safety, LinkSafetyResult):
+                raise TypeError("ReportApplicationResult link_safety requires ValidationResult")
+
         final_report = self.final_report
         if final_report is not None:
             if validation_result is None or not isinstance(final_report, FinalReportArtifact):
@@ -591,6 +600,12 @@ class ReportApplicationResult:
     @property
     def has_technical_gaps(self) -> bool:
         return bool(self.technical_gaps)
+
+    @property
+    def link_safety_unchecked(self) -> bool:
+        """RC-93: the check ran but could not be used (fail open); a disclosed gap of the run."""
+
+        return self.link_safety is not None and not self.link_safety.checked
 
     @property
     def downstream_ready(self) -> bool:
@@ -651,6 +666,7 @@ class ReportApplication:
         sleep: Callable[[float], None] | None = None,
         link_resolution_retry_wait_seconds: int = LINK_RESOLUTION_RETRY_WAIT_SECONDS,
         candidate_stage_workers: int = CANDIDATE_STAGE_WORKERS,
+        link_safety: LinkSafetyService | None = None,
     ) -> None:
         if not isinstance(registry, RegionRegistry):
             raise TypeError("ReportApplication requires a RegionRegistry")
@@ -682,6 +698,10 @@ class ReportApplication:
             raise TypeError("ReportApplication validator must be a Validator")
         if delivery is not None and not isinstance(delivery, DeliveryService):
             raise TypeError("ReportApplication delivery must be a DeliveryService")
+        if link_safety is not None and not isinstance(link_safety, LinkSafetyService):
+            raise TypeError("ReportApplication link_safety must be a LinkSafetyService")
+        if link_safety is not None and writer is None:
+            raise ValueError("link_safety requires the final downstream pipeline")
         if (writer is None) != (validator is None):
             raise ValueError("ReportApplication Writer and Validator must be injected together")
         if writer is not None and report_service is None:
@@ -706,6 +726,7 @@ class ReportApplication:
         self._validator = validator
         self._delivery = delivery
         self._delivery_recipient = delivery_recipient
+        self._link_safety = link_safety
         if (
             isinstance(link_resolution_retry_wait_seconds, bool)
             or not isinstance(link_resolution_retry_wait_seconds, int)
@@ -1001,7 +1022,7 @@ class ReportApplication:
         )
         ordered_results = self._run_ordering(downstream_results)
         formal_metadata, metadata_exclusions = self._run_formal_metadata_projection(ordered_results)
-        writer_blocks, validation_result, final_report = self._run_final_pipeline(
+        writer_blocks, validation_result, link_safety, final_report = self._run_final_pipeline(
             ordered_results, formal_metadata, metadata_exclusions, technical_gaps, (window_start, window_end)
         )
 
@@ -1026,6 +1047,7 @@ class ReportApplication:
             formal_metadata=formal_metadata,
             writer_blocks=writer_blocks,
             validation_result=validation_result,
+            link_safety=link_safety,
             final_report=final_report,
             technical_gaps=tuple(technical_gaps),
             metadata_exclusions=metadata_exclusions,
@@ -1096,12 +1118,13 @@ class ReportApplication:
     ) -> tuple[
         tuple[WriterReportBlock, ...] | None,
         ValidationResult | None,
+        LinkSafetyResult | None,
         FinalReportArtifact | None,
     ]:
         if self._writer is None or self._validator is None:
-            return None, None, None
+            return None, None, None, None
         if ordered_results is None or formal_metadata is None:
-            return None, None, None
+            return None, None, None, None
         gaps = technical_gaps if technical_gaps is not None else []
         excluded_ids = {item.event_id for item in metadata_exclusions}
         reportable = tuple(
@@ -1142,15 +1165,29 @@ class ReportApplication:
             ),
             validation_failed_count=len(validation_result.failed),
         )
+        # RC-93 (section A.74): after Validation and before Assembly, so the
+        # verdict reaches the PDF and the email alike. The lookup never raises
+        # for a lookup failure (fail open: UNCHECKED, nothing removed).
+        link_safety: LinkSafetyResult | None = None
+        if self._link_safety is not None:
+            urls = self._report_service.link_safety_source_urls(validation_result)
+            with observe_stage("LinkSafety", len(urls)) as observation:
+                link_safety = self._link_safety.check(urls)
+                if not isinstance(link_safety, LinkSafetyResult):
+                    raise TypeError("LinkSafetyService must return a LinkSafetyResult")
+                observation.observe(link_safety, final=True)
+            # Safe Browsing terms: only a verdict of this query, within 30 minutes.
+            link_safety = self._link_safety.fresh(link_safety)
+
         with observe_stage("Assembly", validation_result.pass_count) as observation:
             final_report = self._report_service.assemble_final_report(
-                validation_result, disclosure=disclosure, period=period
+                validation_result, disclosure=disclosure, period=period, link_safety=link_safety
             )
             if not isinstance(final_report, FinalReportArtifact):
                 raise TypeError("ReportService must return a FinalReportArtifact")
             observation.observe(final_report, final=True)
 
-        return writer_blocks, validation_result, final_report
+        return writer_blocks, validation_result, link_safety, final_report
 
     def _run_formal_metadata_projection(
         self,
@@ -1440,6 +1477,7 @@ def build_report_application(
     delivery_recipient: str | None = None,
     sleep: Callable[[float], None] | None = None,
     candidate_stage_workers: int = CANDIDATE_STAGE_WORKERS,
+    link_safety: LinkSafetyService | None = None,
 ) -> ReportApplication:
     """Construct a formal shared application with its complete downstream workflow."""
 
@@ -1473,6 +1511,7 @@ def build_report_application(
         delivery_recipient,
         sleep=sleep,
         candidate_stage_workers=candidate_stage_workers,
+        link_safety=link_safety,
     )
 
 

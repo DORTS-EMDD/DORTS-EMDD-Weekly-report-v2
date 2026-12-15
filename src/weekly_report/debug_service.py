@@ -30,7 +30,7 @@ from .event_identity import PROCEDURE_SUFFIX, PYTHON_CANDIDATE_SUBJECT, SECOND_N
 STAGES = (
     "Search", "Acquisition", "Normalization", "Evidence", "Scope", "Temporal",
     "EventIdentity", "Category", "Taxonomy", "Reportability", "Ordering",
-    "FormalMetadata", "Writer", "Validator", "Assembly", "Delivery",
+    "FormalMetadata", "Writer", "Validator", "LinkSafety", "Assembly", "Delivery",
 )
 CHECKPOINT_ITEMS = 100
 _ACTIVE: ContextVar[ExecutionTrace | None] = ContextVar("execution_trace", default=None)
@@ -178,6 +178,12 @@ def _facts(stage: str, values: Any, input_count: int | None) -> dict[str, Any]:
             for assessment in ("unsupported", "uncertain")
         )
         reasons = _counts(reason if reason in allowed else "UNKNOWN" for item in values.failed for reason in item.reasons)
+    elif stage == "LinkSafety":
+        # RC-93: counts and the closed status/reason vocabulary only, never a URL.
+        completed, output = len(values.checked_urls), len(values.flagged)
+        terminal = _counts((_enum(values.status),))
+        if values.reason_text is not None:
+            reasons = _counts((values.reason_text,))
     elif stage == "Assembly":
         completed, output = input_count, values.event_count
     elif stage == "Delivery":

@@ -1,6 +1,6 @@
 """Offline cancellation, authority and safe-output acceptance for execution trace."""
 
-from datetime import date
+from datetime import date, datetime, timezone
 import io
 import json
 from pathlib import Path
@@ -25,6 +25,7 @@ from src.weekly_report.report_service import ReportService
 from src.weekly_report.writer import ReportWriter
 from src.weekly_report.validator import Validator
 from src.weekly_report.delivery import DeliveryService
+from src.weekly_report.link_safety import LinkSafetyService
 from src.weekly_report.scope_classifier import ScopeClassifier
 
 import test_report_application as application_fixtures
@@ -268,6 +269,13 @@ def _full_app():
         ordering=RecordingOrdering(), report_service=ReportService(),
         writer=ReportWriter(provider=writer), validator=Validator(semantic_provider=_semantic_provider),
         delivery=DeliveryService(live_email_send=False), delivery_recipient="staging@example.test",
+        # RC-93: the production composition includes the link safety stage
+        # (a fake transport that flags nothing, a fixed query time).
+        link_safety=LinkSafetyService(
+            "fixture-key",
+            transport=lambda _url, _body, _headers, _timeout: (200, b"{}"),
+            clock=lambda: datetime(2026, 9, 19, tzinfo=timezone.utc),
+        ),
     )
     return app, calls
 

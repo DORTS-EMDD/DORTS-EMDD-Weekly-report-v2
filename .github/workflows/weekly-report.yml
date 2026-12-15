@@ -66,6 +66,11 @@ on:
         required: false
         default: false
         type: boolean
+      link_safety_probe:
+        description: "RC-93 instead of a report: one Safe Browsing lookup of Google's test URLs (malware page must hit, google.com must not); no report, no email"
+        required: false
+        default: false
+        type: boolean
       delivery_check:
         description: "RC-55 live check instead of a report: l1-l2 (ledger), l3 (one email to the sending account)"
         required: true
@@ -87,6 +92,8 @@ permissions:
 
 jobs:
   offline-regression:
+    # Skipped on a link_safety_probe dispatch, which runs only its own job (RC-93).
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.link_safety_probe == true) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -161,6 +168,9 @@ jobs:
           # (Delivery refuses a release on a scheduled run).
           DELIVERY_RELEASE_PERIOD: ${{ inputs.release_attempted_period }}
           DELIVERY_RELEASE_CLAIMS: ${{ inputs.release_claims }}
+          # RC-93: pre-delivery link safety check (Google Safe Browsing Lookup
+          # API v4). Missing or failing: fail open, exit 2, nothing removed.
+          SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
       - name: Echo the formal report and its event outcomes to the job log
         # Observation only: lets a reviewer without artifact download access
         # read the report and each Event Group's terminal stage from the log.
@@ -308,6 +318,28 @@ jobs:
       # of recall Run 45558738725 under the d5bfbaa, RC-86 and RC-86 prefix rules.
       - name: Probe canonical declarations of Run 45558738725 pages
         run: python -m scripts.canonical_declaration_probe acceptance/canonical_probe/run_45558738725_pages.tsv
+
+  link-safety-probe:
+    # RC-93 (section A.74): one lookup with the production LinkSafetyService on
+    # Google's official test URLs; no weekly report, no MaiAgent, no email.
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.link_safety_probe == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the package's import dependencies
+        run: python -m pip install "lxml>=5,<7" "jsonschema>=4.21,<5"
+      - name: Safe Browsing lookup of the test URLs
+        run: |
+          code=0
+          python -m scripts.link_safety_probe | tee probe.txt || code=$?
+          { echo '```'; cat probe.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+        env:
+          SAFE_BROWSING_API_KEY: ${{ secrets.SAFE_BROWSING_API_KEY }}
 
   delivery-check:
     # RC-55 live checks (L1-L3): manual only, never on the schedule, and never
