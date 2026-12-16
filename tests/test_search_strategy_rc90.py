@@ -435,7 +435,7 @@ def test_the_digest_lists_sections_titles_stage_times_and_rate_limits():
     lines = text.splitlines()
     assert lines[0] == DIGEST_BEGIN and lines[-1] == DIGEST_END
     assert "status=SUCCESS_WITH_TECHNICAL_GAPS period=2026-11-16..2026-11-22 mode=FORMAL" in lines
-    assert ("report_items=3 | 技術新知=2 事故及安全事件=1 營運動態=0 機電標案及採購動態=0 規範及標準動態=0") in lines
+    assert ("report_items=3 | 技術新知=2 機電標案及採購動態=0 事故及安全事件=1 營運動態=0 規範及標準動態=0") in lines
     assert "  1. 新號誌試驗 | https://news.example.com/新號誌試驗" in lines
     assert "  2. 車載軌道檢測 | https://news.example.com/車載軌道檢測" in lines
     assert "stage_minutes: Search=23.0 Evidence=60.0 total=140.0" in lines

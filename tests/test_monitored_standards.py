@@ -25,6 +25,7 @@ from src.weekly_report.contracts import (
     CategoryId,
     CategoryResult,
     CategoryState,
+    EmSystem,
     DiscoveryIntent,
     EventDecisionRecord,
     EventGroup,
@@ -514,7 +515,8 @@ def _record(case, evidence, scope, temporal) -> EventDecisionRecord:
         member_records=(member,),
         category_result=CategoryResult(category_state=CategoryState.CATEGORY_ASSIGNED, event_id="E1",
                                        primary_category_id=category, primary_category=category.display_label,
-                                       classification_reason=f"PRINCIPAL_ACTION_{category.value}"),
+                                       classification_reason=f"PRINCIPAL_ACTION_{category.value}",
+                                       em_system=EmSystem.ROLLING_STOCK if category is CategoryId.OPERATIONAL_CHANGE else None),
         taxonomy_result=TaxonomyResult(taxonomy_state=TaxonomyState.TAXONOMY_EVALUATED, event_id="E1"),
     )
 
@@ -705,7 +707,7 @@ def test_without_a_monitored_update_the_section_is_omitted_and_the_report_stays(
     artifact = _artifact([("E1", "技術新知"), ("E2", "事故事件"), ("E3", "採購事件")])
     email_text, email_html = index_for_artifact(artifact)
     assert SECTION not in artifact.content and SECTION not in email_text and SECTION not in email_html
-    assert [section.category for section in artifact.sections] == ["技術新知", "事故及安全事件", "機電標案及採購動態"]
+    assert [section.category for section in artifact.sections] == ["技術新知", "機電標案及採購動態", "事故及安全事件"]
 
 
 def test_one_message_per_recipient_per_week_with_or_without_an_update():

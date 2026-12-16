@@ -158,7 +158,7 @@ def test_the_selection_audit_traces_rejected_members_to_candidates():
 # --- RC-41: formal report sections --------------------------------------------------------
 
 
-EXPECTED_TITLES = ["技術新知", "事故及安全事件", "營運動態", "機電標案及採購動態", "規範及標準動態"]
+EXPECTED_TITLES = ["技術新知", "機電標案及採購動態", "事故及安全事件", "營運動態", "規範及標準動態"]
 
 
 def _artifact(categories):
@@ -178,8 +178,8 @@ def _artifact(categories):
 def test_the_section_contract_has_five_titles_in_the_approved_order_covering_every_category():
     assert [title for _, title in FORMAL_REPORT_SECTIONS] == EXPECTED_TITLES
     assert [category_id for category_id, _ in FORMAL_REPORT_SECTIONS] == [
-        CategoryId.TECHNICAL_DEVELOPMENT, CategoryId.INCIDENT, CategoryId.OPERATIONAL_CHANGE,
-        CategoryId.PROCUREMENT, CategoryId.NORMATIVE_CHANGE,
+        CategoryId.TECHNICAL_DEVELOPMENT, CategoryId.PROCUREMENT, CategoryId.INCIDENT,
+        CategoryId.OPERATIONAL_CHANGE, CategoryId.NORMATIVE_CHANGE,
     ]
     assert len({category_id for category_id, _ in FORMAL_REPORT_SECTIONS}) == len(CategoryId)
 
@@ -192,13 +192,13 @@ def test_sections_follow_the_fixed_order_whatever_the_ordering_and_keep_its_subs
     ])
     assert [section.category for section in artifact.sections] == EXPECTED_TITLES
     assert [[e.event_id for e in section.events] for section in artifact.sections] == [
-        ["E3", "E7"], ["E1", "E4"], ["E6"], ["E5"], ["E2"],
+        ["E3", "E7"], ["E5"], ["E1", "E4"], ["E6"], ["E2"],
     ]
 
 
 def test_missing_categories_are_omitted_and_the_rest_keep_their_order():
     artifact = _artifact([("E1", "採購事件"), ("E2", "事故事件")])
-    assert [section.category for section in artifact.sections] == ["事故及安全事件", "機電標案及採購動態"]
+    assert [section.category for section in artifact.sections] == ["機電標案及採購動態", "事故及安全事件"]
 
 
 def test_markdown_pdf_and_email_show_the_same_titles_in_the_same_order():

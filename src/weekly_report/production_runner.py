@@ -24,7 +24,9 @@ from .debug_service import event_identity_projection, evidence_projection, execu
 from .selection_audit import SELECTION_AUDIT_VERSION, build_selection_audit
 from .classifier import Classifier
 from .contracts import (
+    CategoryId,
     DiscoveryIntent,
+    ReportabilityReason,
     SemanticProviderConfigurationFailure,
     EvidenceResult,
     EvidenceState,
@@ -39,6 +41,7 @@ from .delivery_ledger import GitHubContentsLedgerStore
 from .evidence_service import EvidenceService
 from .event_identity import EventIdentity
 from .link_safety import LinkSafetyResult, LinkSafetyService
+from .report_options import EmailOperationsMode, ReportOptions, report_options
 from .maiagent_event_identity_provider import build_maiagent_event_identity_provider
 from .gmail_smtp import (
     GmailSmtpConfigurationError,
@@ -67,7 +70,7 @@ from .report_application import (
     SearchRuntimeAcceptance,
     build_report_application,
 )
-from .report_service import FinalReportArtifact, ReportService
+from .report_service import FinalReportArtifact, LinkSafetyActionKind, ReportService, SourceExclusionReason
 from .report_workflow import build_report_workflow
 from .scope_classifier import ScopeClassifier
 from .search_executor import SEARCH_PACING_SECONDS, SEARCH_RATE_LIMIT_RETRY_SECONDS, SearchExecutor
@@ -418,6 +421,11 @@ class ProductionRunResult:
     # RC-93 (section A.74): the pre-delivery Safe Browsing check (status with
     # checked/flagged counts, or UNCHECKED with a reason); empty when not run.
     link_safety: Mapping[str, Any] = field(default_factory=dict)
+    # RC-94 (section A.75): operations_em_kept / operations_em_dropped (the
+    # E&M filter's counts over operations events Reportability evaluated),
+    # email_operations_mode, blocklist_removed / blocklist_substituted; empty
+    # when no report was assembled. Observation only.
+    report_filters: Mapping[str, Any] = field(default_factory=dict)
     # RC-31: per-candidate selection audit, an observer-only projection of the
     # owners' results (selection_audit.py); never read back by any decision.
     selection_audit: Mapping[str, Any] | None = field(default=None, repr=False, compare=False)
@@ -525,6 +533,18 @@ class ProductionRunResult:
         ):
             raise ValueError("link_safety must contain a status and non-negative counts or a reason")
         object.__setattr__(self, "link_safety", MappingProxyType(safety))
+        filters = dict(self.report_filters)
+        if filters and (
+            set(filters) != set(REPORT_FILTER_KEYS)
+            or any(
+                isinstance(filters[key], bool) or not isinstance(filters[key], int) or filters[key] < 0
+                for key in REPORT_FILTER_KEYS
+                if key != "email_operations_mode"
+            )
+            or filters["email_operations_mode"] not in {mode.value for mode in EmailOperationsMode}
+        ):
+            raise ValueError("report_filters must contain the RC-94 counts and the email operations mode")
+        object.__setattr__(self, "report_filters", MappingProxyType(filters))
         details = tuple(self.search_failure_details)
         if any(not isinstance(detail, SearchFailureDiagnostic) for detail in details):
             raise TypeError("search_failure_details must contain SearchFailureDiagnostic values")
@@ -642,6 +662,10 @@ class ProductionRunResult:
                 )
             else:
                 parts.append(f"link_safety=UNCHECKED reason={self.link_safety['reason']}")
+        if self.report_filters:
+            # RC-94: "operations_em_kept=N operations_em_dropped=M
+            # email_operations_mode=... blocklist_removed=N blocklist_substituted=M".
+            parts.extend(f"{key}={self.report_filters[key]}" for key in REPORT_FILTER_KEYS)
         if self.evidence_ready_count is not None:
             parts.append(f"evidence_ready={self.evidence_ready_count}")
             parts.append(f"evidence_rejected={self.evidence_rejected_count or 0}")
@@ -689,6 +713,47 @@ class ProductionRunResult:
         if self.event_identity_python_candidates:
             parts.append(f"event_identity_python_candidates={_format_distribution(self.event_identity_python_candidates)}")
         return " ".join(parts)
+
+
+REPORT_FILTER_KEYS = (
+    "operations_em_kept",
+    "operations_em_dropped",
+    "email_operations_mode",
+    "blocklist_removed",
+    "blocklist_substituted",
+)
+
+
+def report_filter_counts(result: Any, options: ReportOptions | None = None) -> dict[str, Any]:
+    """RC-94 run-summary counts, read from the owners' results; decides nothing."""
+
+    options = report_options() if options is None else options
+    kept = dropped = 0
+    for flow in getattr(result, "downstream_results", None) or ():
+        reportability = getattr(flow, "reportability_result", None)
+        category = getattr(getattr(flow, "decision", None), "category_result", None)
+        if reportability is None or getattr(category, "primary_category_id", None) is not CategoryId.OPERATIONAL_CHANGE:
+            continue
+        if reportability.reportability_reason is ReportabilityReason.OPERATIONS_NOT_EM:
+            dropped += 1
+        else:
+            kept += 1
+    removed = substituted = 0
+    final_report = getattr(result, "final_report", None)
+    for action in getattr(final_report, "link_safety_actions", ()) or ():
+        if SourceExclusionReason.LOCAL_BLOCKLIST not in action.reasons:
+            continue
+        if action.kind is LinkSafetyActionKind.REMOVED:
+            removed += 1
+        else:
+            substituted += 1
+    return {
+        "operations_em_kept": kept,
+        "operations_em_dropped": dropped,
+        "email_operations_mode": options.email_operations_mode.value,
+        "blocklist_removed": removed,
+        "blocklist_substituted": substituted,
+    }
 
 
 def _format_distribution(values: Mapping[str, int]) -> str:
@@ -1122,6 +1187,7 @@ class ProductionRunner:
         link_safety = getattr(result, "link_safety", None)
         if isinstance(link_safety, LinkSafetyResult):
             diagnostic_fields["link_safety"] = link_safety.projection()
+        diagnostic_fields["report_filters"] = report_filter_counts(result)
         # RC-93: an UNCHECKED link safety result is fail open (the report is
         # delivered unchanged) and a disclosed gap of the run, never a failure.
         link_safety_unchecked = isinstance(link_safety, LinkSafetyResult) and not link_safety.checked

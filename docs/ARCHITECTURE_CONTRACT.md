@@ -4909,6 +4909,87 @@ LINK_SAFETY_FOOTER = PDF and email, only when CHECKED
 SELECTION_AUDIT_VERSION = selection-audit-v6 (RC-93)
 ```
 
+### A.75 RC-94 Section order, operations keep only E&M news, email operations titles, local source blocklist (2026-12-16, user decisions)
+
+* **Section order (user decision, amends RC-41 in section R).** The formal
+  report shows 【技術新知】→【機電標案及採購動態】→【事故及安全事件】→【營運動態】;
+  the monitored-standards section 【規範及標準動態】 stays last. A section with no
+  event shows no title. `FORMAL_REPORT_SECTIONS` in ReportService remains the
+  only definition; Markdown, PDF and email render the assembled order.
+* **Operations keep only E&M news (user decision).**
+  * The Category helper returns one more field, `em_system`, in the same RC-80
+    call (no extra call): the electrical and mechanical system the event's news
+    is itself about, from a closed list: `ROLLING_STOCK` 車輛,
+    `SIGNALLING_TRAIN_CONTROL` 號誌／列車控制, `POWER_SUPPLY` 供電,
+    `COMMUNICATIONS` 通訊, `STATION_EM_EQUIPMENT` 車站機電設備（電梯、電扶梯、月臺門、
+    閘門、空調等）, `FARE_TICKETING` 票證／收費系統, `TRACK_SWITCHES` 軌道／道岔,
+    `AUTOMATION_CONTROL_CENTRE` 自動化／行控中心, `NEW_LINE_OPENING` 新線或延伸段通車,
+    or `NONE`. It is required with every principal action and null only with
+    an unresolved reason; a missing, unknown or misplaced value is a disclosed
+    proposal contract violation (`EM_SYSTEM`), never a Category.
+  * The prompt (`category-principal-action-v18`, schema `category-proposal-v11`)
+    defines each value and the general `NONE` cases: trip, frequency, headway,
+    timetable or route-pattern changes; an existing line resuming service after
+    street, civil or track works (also with a ceremony or redesigned stops);
+    staffing, hiring, training; police or other security patrols; passenger
+    behaviour; strikes, labour disputes and statements about them; visits or
+    inspections by officials or executives. It names no news item.
+  * The Classifier validates the code and keeps it on `CategoryResult.em_system`
+    (required for an `OPERATIONAL_CHANGE` result, absent when no Category was
+    assigned). The code never changes the Category mapping, and it is not the E&M
+    Taxonomy: the seven Taxonomy systems (section M) are unchanged and still no
+    survival gate.
+  * Reportability decides (it reads the fact, as RC-59 reads the Scope fact):
+    while the switch is `EM_ONLY`, an `OPERATIONAL_CHANGE` event whose Category
+    result has `em_system = NONE` is `NOT_REPORTABLE` with the reason
+    `OPERATIONS_NOT_EM`, without a helper call. Technology, procurement,
+    incident and normative events are never filtered.
+  * Switch 營運動態篩選 (`operations_filter`): `EM_ONLY` 只留機電 (default) or `ALL`
+    全部, in `src/weekly_report/report_options.json`, the one place to change it.
+* **Email operations section (user decision).** Switch 內文營運動態
+  (`email_operations_mode`, same file): `TITLES_ONLY` 只列標題 (default) shows
+  「【營運動態】（共 N 則，原文連結請見附件 PDF）」 and the titles with no URL anywhere;
+  `LINKS` 附連結 shows it like the other sections; `OMIT` 不列 leaves it out of the
+  body. Only the email body (`gmail_smtp.index_for_artifact`) reads it; the PDF
+  and the Markdown artifact always carry every section with its links, and the
+  other sections of the body keep their links.
+* **Local source domain blocklist (user decision).**
+  `src/weekly_report/source_blocklist.json` lists domains (each with a note); a
+  source URL is blocked when its host equals a listed domain or ends with
+  `"." + domain` (subdomains included, look-alikes such as `notdrbna.cz` not).
+  The first entry is `drbna.cz` (「2026-12-16：含此網址的週報會被市府 Outlook 自動刪除」).
+  ReportService applies it where it applies the RC-93 verdict, at assembly,
+  whatever the Safe Browsing status: an event whose canonical source is blocked
+  shows the first other member of its Event Group whose usable source is not
+  blocked and, under a `CHECKED` verdict, checked and not flagged; with none
+  the event is left out, without reader-facing text. `LinkSafetyAction`
+  carries its reasons (`SAFE_BROWSING`, `LOCAL_BLOCKLIST`); the selection audit
+  records the URL and `reasons`, and a removed event blocked only by the list
+  ends at `FINAL_REPORT:LOCAL_BLOCKLIST`.
+* **Observation.** The run summary adds `operations_em_kept=N
+  operations_em_dropped=M email_operations_mode=... blocklist_removed=N
+  blocklist_substituted=M` (kept and dropped count the operations events that
+  Reportability evaluated); the selection audit (`selection-audit-v7`) shows
+  `events[].category.em_system`, and the Category exchange record
+  (`category-exchange-observation-v5`) the allowlisted code.
+* **Test data.** The 19 operations items of the 2026-12-07..12-13 report (Run
+  49221242728), rebuilt from the report text with fixed helper replies
+  (`tests/fixtures/rc94_operations_run49221242728.json`): 8 kept, 11
+  `OPERATIONS_NOT_EM`.
+* **Amended clauses.** Section R section order and final count; section N
+  reason list; section M note.
+
+```text
+FORMAL_REPORT_SECTION_ORDER = 技術新知 > 機電標案及採購動態 > 事故及安全事件 > 營運動態 > 規範及標準動態 (RC-94)
+EM_SYSTEM_OWNER = Classifier (validated helper field of the RC-80 call; no extra call)
+EM_SYSTEM_VALUES = ROLLING_STOCK, SIGNALLING_TRAIN_CONTROL, POWER_SUPPLY, COMMUNICATIONS, STATION_EM_EQUIPMENT, FARE_TICKETING, TRACK_SWITCHES, AUTOMATION_CONTROL_CENTRE, NEW_LINE_OPENING, NONE
+OPERATIONS_FILTER_OWNER = Reportability (OPERATIONAL_CHANGE + em_system NONE + EM_ONLY -> NOT_REPORTABLE OPERATIONS_NOT_EM)
+REPORT_SWITCHES = src/weekly_report/report_options.json: operations_filter EM_ONLY|ALL, email_operations_mode TITLES_ONLY|LINKS|OMIT
+SOURCE_BLOCKLIST = src/weekly_report/source_blocklist.json, host == domain or endswith "." + domain; applied by ReportService at assembly
+CATEGORY_PROMPT_VERSION = category-principal-action-v18; CATEGORY_SCHEMA_VERSION = category-proposal-v11
+SELECTION_AUDIT_VERSION = selection-audit-v7 (RC-94)
+```
+
 ### Shared production workflow
 
 正式 application composition 的唯一 owner 為 `ReportApplication`，其唯一正式
@@ -7032,7 +7113,9 @@ conflicting-evidence 規則處理，不以 empty、keyword default 或補值取�
 
 E&M Taxonomy 只負責相關 top-level systems 與 taxonomy state，不負責 Candidate
 survival、Category、Scope、Date、Event Identity、Reportability 或 Ordering。七大系統
-不得作 Candidate survival gate。
+不得作 Candidate survival gate。RC-94（§A.75）營運動態的機電篩選讀取的是 Category
+結果的 `em_system`（另一份封閉清單，含新線通車），不是本節的 `TaxonomyResult`；
+Taxonomy 規則與七大系統不變。
 
 Reportability 可以唯讀 consume finalized `TaxonomyResult` 作 system-relevance context，
 但不得增刪 systems、填補 empty result、resolve unresolved taxonomy，或由
@@ -7211,7 +7294,11 @@ domain reason is `LOW_REPORTABILITY_VALUE`; since RC-58 (section A.42) a
 `NORMATIVE_CHANGE` event that is not a formal lifecycle change of a monitored
 standard is `NOT_REPORTABLE` with `OUTSIDE_MONITORED_STANDARDS`. Since RC-59
 (section A.43) that fact is ScopeClassifier's `MonitoredStandardChange` on the
-members, which Reportability reads and never re-derives. This is a semantic result,
+members, which Reportability reads and never re-derives. Since RC-94 (section
+A.75), while the `operations_filter` switch is `EM_ONLY`, an `OPERATIONAL_CHANGE`
+event whose Category result has `em_system = NONE` is `NOT_REPORTABLE` with
+`OPERATIONS_NOT_EM`; Reportability reads the Classifier's validated field and
+calls no helper. This is a semantic result,
 not a technical failure or a claim that the event has no value in every
 context.
 
@@ -8061,12 +8148,17 @@ references and relative order.
 ## R. Report / Delivery
 
 ```text
-Final report count = Validation PASS count − events with no unflagged source (RC-93, §A.74)
+Final report count = Validation PASS count − events with no displayable source (RC-93 Safe Browsing, RC-94 local blocklist)
+Validation population = REPORTABLE events only; OPERATIONS_NOT_EM events (RC-94) are excluded before it
 ```
 
 RC-93 (section A.74): an event whose canonical source the run's Safe Browsing
 query flagged shows another unflagged member's source of the same Event Group,
 or is left out when there is none; an `UNCHECKED` check changes nothing.
+RC-94 (section A.75): a canonical source on the local blocklist is treated the
+same way, whatever the Safe Browsing status; an operations event whose Category
+result names no E&M system is `NOT_REPORTABLE` (`OPERATIONS_NOT_EM`) while the
+switch is `EM_ONLY`, so it is not written, validated or counted.
 
 0 篇仍建立正式 artifact：
 
@@ -8152,15 +8244,19 @@ each category section it must preserve the stable subsequence of Validation-
 PASS events from the authoritative Ordering output. It may not recompute event
 priority or reorder events within a section.
 
-Formal-report section contract (RC-41, 2026-10-30, user-approved). Sections
-appear in this fixed order, keyed by the Classifier's canonical `CategoryId`,
-and only when they hold events:
+Formal-report section contract (RC-41, 2026-10-30, user-approved; order
+amended by RC-94, section A.75, 2026-12-16). Sections appear in this fixed
+order, keyed by the Classifier's canonical `CategoryId`, and only when they
+hold events:
 
 1. `TECHNICAL_DEVELOPMENT`: 技術新知
-2. `INCIDENT`: 事故及安全事件
-3. `OPERATIONAL_CHANGE`: 營運動態
-4. `PROCUREMENT`: 機電標案及採購動態
+2. `PROCUREMENT`: 機電標案及採購動態
+3. `INCIDENT`: 事故及安全事件
+4. `OPERATIONAL_CHANGE`: 營運動態
 5. `NORMATIVE_CHANGE`: 規範及標準動態
+
+The email body lists the operations section as RC-94 `email_operations_mode`
+says (default titles only, no links); the PDF keeps every link.
 
 `FORMAL_REPORT_SECTIONS` in ReportService is the only definition; Markdown,
 PDF and email render the assembled section titles. These are presentation
@@ -8178,7 +8274,7 @@ severity, which single owner decides it, and an amendment of section N and of
 the within-section rule above.
 
 ```text
-FORMAL_REPORT_SECTION_ORDER = 技術新知 > 事故及安全事件 > 營運動態 > 機電標案及採購動態 > 規範及標準動態
+FORMAL_REPORT_SECTION_ORDER = 技術新知 > 機電標案及採購動態 > 事故及安全事件 > 營運動態 > 規範及標準動態 (RC-94)
 FORMAL_REPORT_SECTION_OWNER = ReportService (keyed by CategoryId)
 INCIDENT_SEVERITY_ORDERING = BLOCKED_DOMAIN_RULE
 ```

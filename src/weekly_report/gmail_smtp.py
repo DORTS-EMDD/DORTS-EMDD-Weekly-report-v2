@@ -21,7 +21,8 @@ from typing import Final
 from .delivery import DeliveryFailure, DeliveryFailurePhase, SendOutcome, failure_signature
 from .link_safety import LINK_SAFETY_FOOTER
 from .pdf_renderer import pdf_filename, render_report_pdf
-from .report_service import FinalReportArtifact
+from .report_options import EmailOperationsMode, report_options
+from .report_service import OPERATIONS_SECTION_TITLE, FinalReportArtifact
 
 
 GMAIL_SMTP_HOST: Final = "smtp.gmail.com"
@@ -169,17 +170,29 @@ def subject_for_artifact(artifact: FinalReportArtifact) -> str:
 _ATTACHMENT_NOTE = "詳細內容及臺北捷運局啟示請參閱附件 PDF。"
 
 
-def index_for_artifact(artifact: FinalReportArtifact) -> tuple[str, str]:
+def index_for_artifact(
+    artifact: FinalReportArtifact,
+    operations_mode: EmailOperationsMode | str | None = None,
+) -> tuple[str, str]:
     """The message body: a short index of the attached report, as text and HTML.
 
     RC-31 (presentation only): title, reporting period, and each section's
     headlines in the assembled order, every headline linking its canonical
     source; the full report travels as the PDF attachment. Nothing is selected,
     reordered or rewritten here.
+
+    RC-94 (section A.75): ``operations_mode`` (內文營運動態; None reads the
+    one switch file) only changes how the operations section appears in this
+    body: TITLES_ONLY lists its titles with no link and a count header that
+    points to the PDF, LINKS lists it like the other sections, OMIT leaves it
+    out. The PDF always keeps every section with its links.
     """
 
     if not isinstance(artifact, FinalReportArtifact):
         raise TypeError("Gmail SMTP requires FinalReportArtifact")
+    mode = (
+        report_options().email_operations_mode if operations_mode is None else EmailOperationsMode(operations_mode)
+    )
     text = ["捷運技術週報"]
     html = ["<p><strong>捷運技術週報</strong>"]
     if artifact.period_display:
@@ -191,6 +204,18 @@ def index_for_artifact(artifact: FinalReportArtifact) -> tuple[str, str]:
         text.extend(("", statement))
         html.append(f"<p>{escape(statement)}</p>")
     for section in artifact.sections:
+        operations = section.category == OPERATIONS_SECTION_TITLE
+        if operations and mode is EmailOperationsMode.OMIT:
+            continue
+        if operations and mode is EmailOperationsMode.TITLES_ONLY:
+            header = f"【{section.category}】（共 {len(section.events)} 則，原文連結請見附件 PDF）"
+            text.extend(("", header))
+            html.append(f"<p><strong>{escape(header)}</strong></p><ul>")
+            for event in section.events:
+                text.append(f"- {event.headline}")
+                html.append(f"<li>{escape(event.headline)}</li>")
+            html.append("</ul>")
+            continue
         text.extend(("", f"【{section.category}】"))
         html.append(f"<p><strong>【{escape(section.category)}】</strong></p><ul>")
         for event in section.events:

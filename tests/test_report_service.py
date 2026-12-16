@@ -214,8 +214,9 @@ class ReportServiceTests(TestCase):
             tuple(passed),
         )
         artifact = self.service.assemble_final_report(validation)
-        self.assertEqual([section.category for section in artifact.sections], ["營運動態", "機電標案及採購動態"])
-        self.assertEqual([event.event_id for event in artifact.events], ["E2", "E4", "E1", "E3"])
+        # RC-94 (section A.75): procurement comes before operations.
+        self.assertEqual([section.category for section in artifact.sections], ["機電標案及採購動態", "營運動態"])
+        self.assertEqual([event.event_id for event in artifact.events], ["E1", "E3", "E2", "E4"])
 
     def test_zero_pass_assembles_official_no_event_artifact(self) -> None:
         result = _workflow_result()

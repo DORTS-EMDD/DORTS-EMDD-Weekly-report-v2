@@ -82,6 +82,7 @@ class _GoldenSemanticOracle:
                 "subtype": expected["subtype"],
                 "announced_opening_date": self.announced_opening_date,
                 "authorization_terms": self.authorization_terms,
+                "em_system": "NONE",
                 "citations": citations[:1],
             }
         if category_state == CategoryState.CATEGORY_UNRESOLVED.value:
@@ -93,6 +94,7 @@ class _GoldenSemanticOracle:
                 "subtype": None,
                 "announced_opening_date": self.announced_opening_date,
                 "authorization_terms": self.authorization_terms,
+                "em_system": "NONE" if action else None,
                 "citations": citations,
             }
         raise AssertionError("the semantic oracle is not called for NOT_EVALUATED fixtures")

@@ -12,6 +12,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from .monitored_standards import monitored_standards
+from .report_options import OperationsFilter, report_options
 from .source_refs import cited_spans
 from .contracts import (
     LOW_VALUE_OCCURRENCES,
@@ -20,6 +21,7 @@ from .contracts import (
     SemanticProviderConfigurationFailure,
     SemanticProviderTechnicalFailure,
     CategoryState,
+    EmSystem,
     EventDecisionRecord,
     EvidenceState,
     EventIdentityRecord,
@@ -171,10 +173,23 @@ class Reportability:
 
     CONTRACT_VERSION = "reportability-v1"
 
-    def __init__(self, proposal_provider: ReportabilitySemanticProposalProvider) -> None:
+    def __init__(
+        self,
+        proposal_provider: ReportabilitySemanticProposalProvider,
+        *,
+        operations_filter: OperationsFilter | str | None = None,
+    ) -> None:
         if proposal_provider is None:
             raise TypeError("Reportability requires a semantic proposal provider")
         self._proposal_provider = proposal_provider
+        # RC-94 (section A.75): 營運動態篩選; None reads the one switch file.
+        self._operations_filter = (
+            report_options().operations_filter if operations_filter is None else OperationsFilter(operations_filter)
+        )
+
+    @property
+    def operations_filter(self) -> OperationsFilter:
+        return self._operations_filter
 
     @staticmethod
     def _event_id(record: object) -> str:
@@ -358,6 +373,24 @@ class Reportability:
         if not normative and all(member.scope.monitored_standard is not None for member in record.member_records):
             return self._outside_monitored_standards(
                 record, "a monitored-standard Scope basis admits only a normative change"
+            )
+        # RC-94 (section A.75): while operations keep only E&M news, an
+        # OPERATIONAL_CHANGE event whose Category result names no E&M system
+        # is not reported; Reportability reads the fact, it never judges it.
+        if (
+            self._operations_filter is OperationsFilter.EM_ONLY
+            and record.category_result.primary_category_id is CategoryId.OPERATIONAL_CHANGE
+            and record.category_result.em_system is EmSystem.NONE
+        ):
+            return ReportabilityResult(
+                event_id=record.event_group.event_id,
+                reportability_state=ReportabilityState.NOT_REPORTABLE,
+                reportability_reason=ReportabilityReason.OPERATIONS_NOT_EM,
+                provenance=ReportabilityEvidenceProvenance(
+                    examined_candidate_ids=tuple(record.event_group.member_candidate_ids),
+                    support_spans=(),
+                    rationale="[OPERATIONS_NOT_EM] the Category result names no E&M system",
+                ),
             )
         result = self._evaluate_value_path(record, event_id)
         if normative and result.reportability_state is ReportabilityState.REPORTABLE:

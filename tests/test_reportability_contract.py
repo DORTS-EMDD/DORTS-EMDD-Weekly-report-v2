@@ -49,6 +49,8 @@ class ReportabilityContractTests(TestCase):
                 "LOW_REPORTABILITY_VALUE": "LOW_REPORTABILITY_VALUE",
                 # RC-58 (section A.42): a normative change outside the monitored standards.
                 "OUTSIDE_MONITORED_STANDARDS": "OUTSIDE_MONITORED_STANDARDS",
+                # RC-94 (section A.75): an operations event naming no E&M system.
+                "OPERATIONS_NOT_EM": "OPERATIONS_NOT_EM",
             },
         )
 

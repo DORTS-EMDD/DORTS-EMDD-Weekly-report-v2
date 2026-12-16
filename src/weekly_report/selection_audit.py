@@ -39,7 +39,7 @@ from .category_observation import (
 from .contracts import EvidenceState, ScopeState
 from .evidence_sentences import event_focus_sentences
 
-SELECTION_AUDIT_VERSION = "selection-audit-v6"
+SELECTION_AUDIT_VERSION = "selection-audit-v7"
 STAGES = (
     "EVIDENCE",
     "SCOPE",
@@ -280,6 +280,8 @@ def _event_outcomes(result: Any) -> dict[str, dict[str, Any]]:
                 "primary_category": item.primary_category,
                 "subtype": item.subtype,
                 "resolution_reason": _value(item.category_resolution_reason),
+                # RC-94: the E&M system code of the Category result.
+                "em_system": _value(getattr(item, "em_system", None)),
             }
             if _value(item.category_state) != "CATEGORY_ASSIGNED":
                 reason = _value(item.category_resolution_reason) or _value(item.category_state)
@@ -354,7 +356,11 @@ def _event_outcomes(result: Any) -> dict[str, dict[str, Any]]:
         if action is not None:
             outcome["link_safety"] = _link_safety_action(action)
         removed = action is not None and _value(action.kind) == "REMOVED"
-        steps.append(("FINAL_REPORT", None if included else ("LINK_SAFETY_FLAGGED" if removed else "NOT_REACHED")))
+        removed_reason = None
+        if removed:
+            # RC-94: LOCAL_BLOCKLIST when only the local blocklist excluded it.
+            removed_reason = "LOCAL_BLOCKLIST" if action.blocklist_only else "LINK_SAFETY_FLAGGED"
+        steps.append(("FINAL_REPORT", None if included else (removed_reason or "NOT_REACHED")))
 
         terminal = next(((stage, reason) for stage, reason in steps if reason is not None), ("FINAL_REPORT", "INCLUDED"))
         outcome["terminal_stage"], outcome["terminal_reason"] = terminal
@@ -366,6 +372,7 @@ def _link_safety_action(action: Any) -> dict[str, Any]:
     return {
         "action": _value(action.kind),
         "flagged_url": action.flagged_url,
+        "reasons": [_value(reason) for reason in action.reasons],
         "threat_types": list(action.threat_types),
         "replacement_candidate_id": action.replacement_candidate_id,
         "replacement_url": action.replacement_url,

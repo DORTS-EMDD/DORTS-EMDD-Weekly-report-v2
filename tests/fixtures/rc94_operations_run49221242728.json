@@ -1,0 +1,257 @@
+{
+  "description": "RC-94 (section A.75): the 19 operations items of the 2026-12-07..12-13 report (Run 49221242728), rebuilt from the report text in the run log (headline and summary as evidence) with fixed Category helper replies (principal_action and em_system). The selection audit artifact was not used. Expected: 8 kept, 11 OPERATIONS_NOT_EM.",
+  "run_id": "49221242728",
+  "period": [
+    "2026-12-07",
+    "2026-12-13"
+  ],
+  "cases": [
+    {
+      "case_id": "paris_7bis_closure_mf19",
+      "title": "巴黎地鐵7bis線全日停駛，準備MF19新列車投入服務",
+      "date": "2026-12-13",
+      "country": "法國",
+      "source_url": "https://dosyahaber.com/post/metro-parisien-la-ligne-7-bis-fermee-dimanche-avant-les-rames-mf19-17537384604002",
+      "evidence": "巴黎地鐵7bis線全日停駛，準備MF19新列車投入服務。巴黎地鐵7bis線於星期日全線停止載客，以進行MF19新列車投入服務前的最後技術準備。此安排提供不載客的作業時段，用於檢查設施並完成新列車在全線的部署；MF19預定自12月14日星期一起投入服務。",
+      "model_reply": {
+        "principal_action": "SERVICE_CHANGE",
+        "em_system": "ROLLING_STOCK"
+      },
+      "expected": "KEPT"
+    },
+    {
+      "case_id": "nuremberg_tram_7_restored",
+      "title": "紐倫堡電車7號線恢復行駛至 Stadtpark",
+      "date": "2026-12-12",
+      "country": "德國",
+      "source_url": "https://www.urban-transport-magazine.com/en/nuremberg-trams-return-to-the-stadtpark-terminus/",
+      "evidence": "紐倫堡電車7號線恢復行駛至 Stadtpark。官方開通儀式於2026年12月12日舉行，電車前往 Stadtpark 的定期服務將自翌日起恢復。該路線約長1.2公里，自 Rathenauplatz 經重新設計的 Rennweg 站，延伸至 Berliner Platz 迴車道上的 Stadtpark 終點站。恢復服務後，電車7號線將連接 Stadtpark、市中心及主要火車站。",
+      "model_reply": {
+        "principal_action": "SERVICE_CHANGE",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "nyc_143_weekly_trips",
+      "title": "紐約市地鐵將每週增加143班往返列車並延長部分路線服務",
+      "date": "2026-12-12",
+      "country": "美國",
+      "source_url": "https://www.railway.supply/nycs-mta-plans-143-more-weekly-subway-round-trips/",
+      "evidence": "紐約市地鐵將每週增加143班往返列車並延長部分路線服務。大都會運輸署宣布，將於2027年5月起調整紐約市地鐵C、G、J、A及M線服務，每週增加143班往返列車。C線週末班距將由每12分鐘縮短為每10分鐘；J線週末班距將由每8至10分鐘縮短為每6至8分鐘；G線也將縮短部分時段班距，其中平日尖峰班距將由每7至8分鐘縮短為每6至7分鐘。A線往皇后區方向將在每週七日延長每10分鐘一班的服務時段，M線每日也將延長往返Delancey St-Essex St的服務。大都會運輸署估計，調整後每日受益乘客約為平日60,000人、週六450,000人及週日240,000人；擴大G、J線單人列車操作預計每年節省$3 million，用於支應相關服務調整。",
+      "model_reply": {
+        "principal_action": "SERVICE_CHANGE",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "puente_de_vallecas_elevators",
+      "title": "Puente de Vallecas站啟用兩部直達月臺的電梯",
+      "date": "2026-12-12",
+      "country": "西班牙",
+      "source_url": "https://www.madridactual.es/noticias-regionales/madrid-ciudad/puente-de-vallecas/la-estacion-de-puente-de-vallecas-estrena-dos-ascensores-20261212-8133281.html",
+      "evidence": "Puente de Vallecas站啟用兩部直達月臺的電梯。馬德里自治區於2026年12月12日在Puente de Vallecas站啟用兩部電梯，讓乘客可由站外直接前往月臺，無須經過大廳。該站屬於1號線；報導指出，這項改善使車站完全無障礙。",
+      "model_reply": {
+        "principal_action": "SERVICE_CHANGE",
+        "em_system": "STATION_EM_EQUIPMENT"
+      },
+      "expected": "KEPT"
+    },
+    {
+      "case_id": "krakow_works_done_trams_back",
+      "title": "克拉科夫 Stradomska 街及 św. Gertrudy 街路段工程階段預定於14日完成，恢復電車通行",
+      "date": "2026-12-11",
+      "country": "波蘭",
+      "source_url": "https://www.rmf24.pl/regiony/krakow/news-podwale-znow-otwarte-tramwaje-wracaja-na-stradomska-zmiany-w,nIdn,1029990",
+      "evidence": "克拉科夫 Stradomska 街及 św. Gertrudy 街路段工程階段預定於14日完成，恢復電車通行。克拉科夫 Stradomska 街及 św. Gertrudy 街的軌道工程下一階段預定於14日完成。市府表示，儘管天候不利，工程仍可按原定時程完成；整修路段屆時將恢復電車通行，汽車也將恢復雙向通行。",
+      "model_reply": {
+        "principal_action": "SERVICE_CHANGE",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "sydney_light_rail_jumper",
+      "title": "雪梨輕軌乘客跳上行駛列車並企圖攀附車廂間連結器",
+      "date": "2026-12-11",
+      "country": "澳洲",
+      "source_url": "https://7news.com.au/news/sydney/reckless-riders-risk-death-jumping-onto-moving-sydney-light-rail-trams-c-23288082",
+      "evidence": "雪梨輕軌乘客跳上行駛列車並企圖攀附車廂間連結器。影像顯示，有人在雪梨追逐行駛中的輕軌列車，並企圖跳上車廂間的連結器。新南威爾斯州交通局代表表示，該名男子距離遭遇致命危險僅差數秒。",
+      "model_reply": {
+        "principal_action": "OPERATIONAL_GOVERNANCE",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "nyc_drop_z_line",
+      "title": "紐約地鐵規劃取消Z線服務",
+      "date": "2026-12-11",
+      "country": "美國",
+      "source_url": "https://www.railway.supply/nycs-mta-to-drop-conductors-on-some-g-and-j-trains-cut-z/",
+      "evidence": "紐約地鐵規劃取消Z線服務。大都會運輸署計畫取消紐約地鐵Z線服務。",
+      "model_reply": {
+        "principal_action": "SERVICE_CHANGE",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "rome_tram_switch_renewal",
+      "title": "羅馬電車2、3及8號線因維修道岔暫停服務並改由公車接駁",
+      "date": "2026-12-11",
+      "country": "義大利",
+      "source_url": "https://www.odisseaquotidiana.com/2026/12/rete-tram-sabato-12-dicembre-sospese-le-linee-2-3-e-8.html",
+      "evidence": "羅馬電車2、3及8號線因維修道岔暫停服務並改由公車接駁。因羅馬 Prenestina 路中央工場進行道岔更新工程，電車2、3及8號線將於週六暫停電車服務，改由公車代駛。工程將更換已劣化的道岔部件，並預計自週日起恢復正常服務。",
+      "model_reply": {
+        "principal_action": "SERVICE_CHANGE",
+        "em_system": "TRACK_SWITCHES"
+      },
+      "expected": "KEPT"
+    },
+    {
+      "case_id": "la_metro_timetable_change",
+      "title": "洛杉磯都會交通局調整路線時刻並提高B線平日清晨班距",
+      "date": "2026-12-11",
+      "country": "美國",
+      "source_url": "https://2001online.com/usa/servicios/la-metro-ajusta-57-rutas-de-autobus-y-refuerza-trenes-desde-el-13-de-diciembre-revisa-como-cambian-tus-viajes-tabla-20261211132000",
+      "evidence": "洛杉磯都會交通局調整路線時刻並提高B線平日清晨班距。洛杉磯都會交通局（LA Metro）自2026年12月13日星期日起實施第二次半年期時刻調整，措施包括修改多條公車路線行車時間、增加學生路線服務及改善地鐵清晨班距。依乘客請求，B線西行列車（Union Station至North Hollywood）平日自上午5時30分起，班距由20分鐘縮短為15分鐘。",
+      "model_reply": {
+        "principal_action": "SERVICE_CHANGE",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "tokyo_metro_foreign_workers",
+      "title": "東京地下鐵首度聘用的4名特定技能外國人開始車輛與軌道整備工作",
+      "date": "2026-12-10",
+      "country": "日本",
+      "source_url": "https://www.nikkei.com/article/DGXZQOUC1059V0Q6A211C2000000/",
+      "evidence": "東京地下鐵首度聘用的4名特定技能外國人開始車輛與軌道整備工作。東京地下鐵宣布，首度聘用的4名特定技能外國人已開始車輛及軌道整備工作。4人完成安全管理及鐵道基礎知識等研修後，分別有2人配置於車輛整備、2人配置於軌道整備。",
+      "model_reply": {
+        "principal_action": "OPERATIONAL_GOVERNANCE",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "nyc_police_and_guard",
+      "title": "紐約市增加地鐵警力並擴大州國民兵巡邏範圍",
+      "date": "2026-12-09",
+      "country": "美國",
+      "source_url": "https://www.wikitree.co.kr/articles/1181782",
+      "evidence": "紐約市增加地鐵警力並擴大州國民兵巡邏範圍。紐約市警察局在地鐵增派100名警察，紐約州州長凱西・霍楚宣布，將州國民兵的地鐵巡邏範圍擴大至紐約市內200座車站。",
+      "model_reply": {
+        "principal_action": "OPERATIONAL_GOVERNANCE",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "busan_depot_safety_inspection",
+      "title": "釜山市於安平車輛基地檢查都市鐵道安全管理",
+      "date": "2026-12-09",
+      "country": "韓國",
+      "source_url": "https://www.bplusnews.com/news/articleView.html?idxno=14201",
+      "evidence": "釜山市於安平車輛基地檢查都市鐵道安全管理。釜山市於8日下午2時在安平車輛基地，由行政副市長金成基主持都市鐵道安全管理現場檢查。釜山市向釜山交通公社了解都市鐵道4號線營運、車廂火災應變及近期事件與事故相關安全措施，並前往控制中心確認列車運行及緊急狀況應變的控制作業體系，之後檢查4號線電聯車檢修庫內的車廂火災應變設備與安全管理情形。",
+      "model_reply": {
+        "principal_action": "NETWORK_EQUIPMENT_INSPECTION",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "madrid_l6_automation_works",
+      "title": "馬德里地鐵6號線因自動化工程分兩階段暫停部分區間服務",
+      "date": "2026-12-09",
+      "country": "西班牙",
+      "source_url": "https://www.elconfidencialdigital.com/dinero/metro-madrid-cerrara-linea-6-dos-tramos-14-dias/202612092339371509268.html",
+      "evidence": "馬德里地鐵6號線因自動化工程分兩階段暫停部分區間服務。馬德里地鐵6號線將於12月5日至8日暫停Arganzuela-Planetario至Laguna區間服務，並於12月26日至1月4日暫停Ciudad Universitaria至Plaza Elíptica區間服務，以配合自動化工程。兩段施工期間，馬德里市政交通公司將提供免費接駁巴士。地鐵方面表示，停駛期間將進行月臺門安裝、完成車站相關工程，並檢驗安全系統及未來自動化列車的運作條件。",
+      "model_reply": {
+        "principal_action": "SERVICE_CHANGE",
+        "em_system": "AUTOMATION_CONTROL_CENTRE"
+      },
+      "expected": "KEPT"
+    },
+    {
+      "case_id": "london_business_groups_rmt",
+      "title": "倫敦商界團體呼籲RMT取消聖誕期間倫敦地鐵罷工",
+      "date": "2026-12-08",
+      "country": "英國",
+      "source_url": "https://www.railway.supply/london-businesses-ask-rmt-to-scrap-christmas-tube-strikes/",
+      "evidence": "倫敦商界團體呼籲RMT取消聖誕期間倫敦地鐵罷工。2026年12月8日，BusinessLDN與倫敦工商會呼籲RMT取消倫敦地鐵聖誕期間的兩次罷工。RMT與倫敦交通局預定於12月9日在諮詢、調解及仲裁服務處會談。兩個商界團體表示，罷工可能影響節慶交易期間的商店、酒吧、餐廳、劇院及其他企業。",
+      "model_reply": {
+        "principal_action": "OPERATIONAL_DISPUTE",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "ny_state_guard_patrols",
+      "title": "紐約州擴大國民警衛隊地鐵巡邏範圍",
+      "date": "2026-12-08",
+      "country": "美國",
+      "source_url": "https://www.singtao.ca/7706983/2026-12-08/news-%E5%BB%A3%E6%9D%B1%E5%BB%9A%E5%B8%AB%E7%B4%90%E7%B4%84%E9%81%AD%E6%AF%86%E6%96%83%EF%B8%B1%E5%9C%B0%E9%90%B5%E7%AB%99%E5%8A%A0%E5%BC%B7%E8%AD%A6%E5%8A%9B%E5%B7%A1%E9%82%8F++%E6%A2%81%E5%82%91%E8%B2%A1%E6%A1%88%E5%90%8C%E6%97%A5%E6%9C%89%E7%94%B7%E5%AD%90%E9%81%AD%E6%8D%85%E6%AE%BA/",
+      "evidence": "紐約州擴大國民警衛隊地鐵巡邏範圍。紐約州州長霍楚爾宣布擴大國民警衛隊在紐約市地鐵系統的部署範圍。國民警衛隊將在現有巡邏範圍外新增35個地鐵站，使巡邏覆蓋範圍擴大至紐約市200多個地鐵站。霍楚爾並指示再培訓300名國民警衛隊成員，以便在有需要時進一步擴大地鐵安保部署。",
+      "model_reply": {
+        "principal_action": "OPERATIONAL_GOVERNANCE",
+        "em_system": "NONE"
+      },
+      "expected": "OPERATIONS_NOT_EM"
+    },
+    {
+      "case_id": "paris_mf19_sortir_a_paris",
+      "title": "MF19型新型車両預定於2026年12月14日投入巴黎地鐵7bis線",
+      "date": "2026-12-08",
+      "country": "法國",
+      "source_url": "https://www.sortiraparis.com/ja/nyusu/pari-de/articles/360654-parino-de-xia-zhi-mf19-jin-zhou-yue-yao-rini7bis-xiande-yun-xing-kai-shi",
+      "evidence": "MF19型新型車両預定於2026年12月14日投入巴黎地鐵7bis線。RATP與Île-de-France Mobilités預定自2026年12月14日起，在巴黎地鐵7bis線以MF19型新車全面取代MF88型車輛。該線現有5列MF88型列車將一次更換；報導指出，乘客預計自當日早晨恢復營運時即可搭乘新車。",
+      "model_reply": {
+        "principal_action": "SERVICE_OPENING",
+        "em_system": "ROLLING_STOCK"
+      },
+      "expected": "KEPT"
+    },
+    {
+      "case_id": "paris_mf19_railway_supply",
+      "title": "巴黎地鐵7bis線將以MF19列車全面替換既有車隊",
+      "date": "2026-12-08",
+      "country": "法國",
+      "source_url": "https://www.railway.supply/paris-metro-line-7bis-to-replace-its-whole-fleet-with-mf19/",
+      "evidence": "巴黎地鐵7bis線將以MF19列車全面替換既有車隊。RATP將以新型MF19列車替換巴黎地鐵7bis線的全數列車，並於12月13日全天封閉該線進行準備作業。新列車將取代該線自1993年及1994年起使用的MF88列車；RATP表示，MF19將於2026年底前全面取代MF88車隊。",
+      "model_reply": {
+        "principal_action": "SERVICE_OPENING",
+        "em_system": "ROLLING_STOCK"
+      },
+      "expected": "KEPT"
+    },
+    {
+      "case_id": "idfm_paper_t_plus_ends",
+      "title": "Île-de-France Mobilités將自2026年12月15日起停止接受紙本 t+ 地鐵票",
+      "date": "2026-12-07",
+      "country": "法國",
+      "source_url": "https://dosyahaber.com/post/metro-parisien-derniere-semaine-pour-vos-tickets-en-carton-17537384598018",
+      "evidence": "Île-de-France Mobilités將自2026年12月15日起停止接受紙本 t+ 地鐵票。依 Île-de-France Mobilités 的時程，紙本 t+ 票可使用至2026年12月14日止。自2026年12月15日起，這類紙票將不再獲准進入法蘭西島地鐵閘門。",
+      "model_reply": {
+        "principal_action": "SERVICE_CHANGE",
+        "em_system": "FARE_TICKETING"
+      },
+      "expected": "KEPT"
+    },
+    {
+      "case_id": "lausanne_tram_line_5",
+      "title": "洛桑新電車第5線舉行啟用典禮",
+      "date": "2026-12-07",
+      "country": "瑞士",
+      "source_url": "https://www.urban-transport-magazine.com/en/lausanne-the-tram-returns/",
+      "evidence": "洛桑新電車第5線舉行啟用典禮。洛桑新電車第5線於2026年12月5日在弗隆區歐洲廣場舉行正式啟用典禮。該線連接Renens-Gare與Lausanne-Flon，單車容量為300人，預計營運首個完整年度載客約1,300萬人次。",
+      "model_reply": {
+        "principal_action": "SERVICE_OPENING",
+        "em_system": "NEW_LINE_OPENING"
+      },
+      "expected": "KEPT"
+    }
+  ]
+}

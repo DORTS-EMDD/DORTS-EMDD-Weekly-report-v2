@@ -75,6 +75,46 @@ class CategoryResolutionReason(StrEnum):
 CATEGORY_SUBTYPE_PATTERN = r"[a-z0-9][a-z0-9_]{0,63}"
 
 
+class EmSystem(StrEnum):
+    """RC-94 (section A.75): the E&M system an event is about, named by the
+    Category helper in the same call; NONE when it is about none of them.
+
+    It is a fact of the Category result, not a Category and not the E&M
+    Taxonomy (section M); only Reportability reads it, for operations events.
+    """
+
+    ROLLING_STOCK = "ROLLING_STOCK"
+    SIGNALLING_TRAIN_CONTROL = "SIGNALLING_TRAIN_CONTROL"
+    POWER_SUPPLY = "POWER_SUPPLY"
+    COMMUNICATIONS = "COMMUNICATIONS"
+    STATION_EM_EQUIPMENT = "STATION_EM_EQUIPMENT"
+    FARE_TICKETING = "FARE_TICKETING"
+    TRACK_SWITCHES = "TRACK_SWITCHES"
+    AUTOMATION_CONTROL_CENTRE = "AUTOMATION_CONTROL_CENTRE"
+    NEW_LINE_OPENING = "NEW_LINE_OPENING"
+    NONE = "NONE"
+
+    @property
+    def display_label(self) -> str:
+        return _EM_SYSTEM_DISPLAY_LABELS[self]
+
+
+_EM_SYSTEM_DISPLAY_LABELS = MappingProxyType(
+    {
+        EmSystem.ROLLING_STOCK: "車輛",
+        EmSystem.SIGNALLING_TRAIN_CONTROL: "號誌／列車控制",
+        EmSystem.POWER_SUPPLY: "供電",
+        EmSystem.COMMUNICATIONS: "通訊",
+        EmSystem.STATION_EM_EQUIPMENT: "車站機電設備",
+        EmSystem.FARE_TICKETING: "票證／收費系統",
+        EmSystem.TRACK_SWITCHES: "軌道／道岔",
+        EmSystem.AUTOMATION_CONTROL_CENTRE: "自動化／行控中心",
+        EmSystem.NEW_LINE_OPENING: "新線或延伸段通車",
+        EmSystem.NONE: "無",
+    }
+)
+
+
 class CategoryPrincipalAction(StrEnum):
     """RC-80 (section A.61): the closed list the Category helper chooses from.
 
@@ -818,6 +858,9 @@ class CategoryResult:
     classification_reason: str | None = None
     category_resolution_reason: CategoryResolutionReason | None = None
     provenance: Mapping[str, Any] = field(default_factory=dict)
+    # RC-94 (section A.75): required for an OPERATIONAL_CHANGE event, optional
+    # for other assigned Categories, absent when no Category was assigned.
+    em_system: EmSystem | None = None
 
     def __post_init__(self) -> None:
         try:
@@ -825,6 +868,12 @@ class CategoryResult:
         except ValueError as exc:
             raise ValueError("CategoryResult requires a valid CategoryState") from exc
         object.__setattr__(self, "category_state", state)
+
+        if self.em_system is not None:
+            try:
+                object.__setattr__(self, "em_system", EmSystem(self.em_system))
+            except ValueError as exc:
+                raise ValueError("em_system is not a valid EmSystem") from exc
 
         category_id = self.primary_category_id
         if category_id is not None:
@@ -864,6 +913,8 @@ class CategoryResult:
                 raise ValueError("classification_reason must identify the principal action")
             if resolution_reason is not None:
                 raise ValueError("CATEGORY_ASSIGNED cannot carry a resolution reason")
+            if category_id is CategoryId.OPERATIONAL_CHANGE and self.em_system is None:
+                raise ValueError("an OPERATIONAL_CHANGE Category requires em_system (RC-94)")
         elif state is CategoryState.CATEGORY_UNRESOLVED:
             if not self.event_id.strip():
                 raise ValueError("CATEGORY_UNRESOLVED requires event_id")
@@ -873,6 +924,7 @@ class CategoryResult:
                     category_id,
                     self.primary_category,
                     self.subtype,
+                    self.em_system,
                 )
             ):
                 raise ValueError("CATEGORY_UNRESOLVED cannot expose an assigned Category")
@@ -889,6 +941,7 @@ class CategoryResult:
                     self.subtype,
                     self.classification_reason,
                     resolution_reason,
+                    self.em_system,
                 )
             ):
                 raise ValueError("NOT_EVALUATED cannot carry a Classifier decision")
@@ -1234,6 +1287,9 @@ class ReportabilityReason(StrEnum):
     # RC-58 (section A.42): a NORMATIVE_CHANGE event that is not a formal
     # lifecycle change of a monitored standard is outside the product scope.
     OUTSIDE_MONITORED_STANDARDS = "OUTSIDE_MONITORED_STANDARDS"
+    # RC-94 (section A.75): an OPERATIONAL_CHANGE event whose Category result
+    # names no E&M system (em_system NONE) while operations keep only E&M news.
+    OPERATIONS_NOT_EM = "OPERATIONS_NOT_EM"
 
 
 class ReportabilityOccurrence(StrEnum):

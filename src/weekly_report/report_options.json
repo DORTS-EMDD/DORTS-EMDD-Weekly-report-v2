@@ -1,0 +1,9 @@
+{
+  "version": "report-options-v1",
+  "operations_filter": "EM_ONLY",
+  "email_operations_mode": "TITLES_ONLY",
+  "notes": {
+    "operations_filter": "營運動態篩選（RC-94）：EM_ONLY＝只留機電（預設）；ALL＝全部。",
+    "email_operations_mode": "信件內文的營運動態（RC-94）：TITLES_ONLY＝只列標題（預設）；LINKS＝附連結；OMIT＝不列。PDF 一律附連結。"
+  }
+}

@@ -32,6 +32,7 @@ from .contracts import (
 )
 from .google_news_links import same_publisher
 from .link_safety import LinkSafetyResult, LinkSafetyStatus
+from .source_blocklist import SourceBlocklist, source_blocklist
 from .report_workflow import ReportWorkflowResult
 
 
@@ -371,15 +372,25 @@ class FinalReportArtifact:
 
 
 class LinkSafetyActionKind(StrEnum):
-    # Another member of the same Event Group, not flagged, is displayed instead.
+    # Another member of the same Event Group, not excluded, is displayed instead.
     SUBSTITUTED = "SUBSTITUTED"
-    # No member of the Event Group has an unflagged usable source.
+    # No member of the Event Group has a usable source that is not excluded.
     REMOVED = "REMOVED"
+
+
+class SourceExclusionReason(StrEnum):
+    """Why assembly may not display a source URL."""
+
+    # RC-93 (section A.74): flagged by a CHECKED Google Safe Browsing result.
+    SAFE_BROWSING = "SAFE_BROWSING"
+    # RC-94 (section A.75): its host is on the local source blocklist.
+    LOCAL_BLOCKLIST = "LOCAL_BLOCKLIST"
 
 
 @dataclass(frozen=True, slots=True)
 class LinkSafetyAction:
-    """RC-93: what assembly did with one event whose canonical source was flagged."""
+    """RC-93/RC-94: what assembly did with one event whose canonical source
+    may not be displayed (Safe Browsing flag or local blocklist)."""
 
     event_id: str
     kind: LinkSafetyActionKind
@@ -387,15 +398,24 @@ class LinkSafetyAction:
     threat_types: tuple[str, ...]
     replacement_candidate_id: str | None = None
     replacement_url: str | None = None
+    reasons: tuple[SourceExclusionReason, ...] = (SourceExclusionReason.SAFE_BROWSING,)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "kind", LinkSafetyActionKind(self.kind))
         object.__setattr__(self, "threat_types", tuple(self.threat_types))
-        if not self.event_id or not self.flagged_url or not self.threat_types:
-            raise ValueError("LinkSafetyAction requires an event, a flagged URL and threat types")
+        reasons = tuple(SourceExclusionReason(reason) for reason in self.reasons)
+        object.__setattr__(self, "reasons", reasons)
+        if not self.event_id or not self.flagged_url or not reasons or len(reasons) != len(set(reasons)):
+            raise ValueError("LinkSafetyAction requires an event, an excluded URL and its reasons")
+        if (SourceExclusionReason.SAFE_BROWSING in reasons) != bool(self.threat_types):
+            raise ValueError("threat types are given exactly when Safe Browsing flagged the URL")
         substituted = self.kind is LinkSafetyActionKind.SUBSTITUTED
         if substituted != (self.replacement_url is not None) or substituted != (self.replacement_candidate_id is not None):
             raise ValueError("only a SUBSTITUTED action names its replacement")
+
+    @property
+    def blocklist_only(self) -> bool:
+        return self.reasons == (SourceExclusionReason.LOCAL_BLOCKLIST,)
 
 
 class FormalMetadataFailure(RuntimeError):
@@ -454,7 +474,17 @@ class FormalMetadataProjection:
 class ReportService:
     """Sole mechanical owner of metadata projection and final assembly."""
 
-    def __init__(self, *, formal_region_ids: frozenset[str] | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        formal_region_ids: frozenset[str] | None = None,
+        blocklist: SourceBlocklist | None = None,
+    ) -> None:
+        # RC-94 (section A.75): the local source blocklist; None reads the one
+        # file beside source_blocklist.py.
+        if blocklist is not None and not isinstance(blocklist, SourceBlocklist):
+            raise TypeError("ReportService blocklist must be a SourceBlocklist")
+        self._blocklist = source_blocklist() if blocklist is None else blocklist
         # RC-28: the designated regions (RegionRegistry.formal_region_ids).
         # Production always supplies them; None leaves region eligibility
         # unchecked for isolated projection fixtures only.
@@ -546,7 +576,9 @@ class ReportService:
         whose canonical source was flagged shows the first other member of its
         Event Group (member order) whose own usable source was not flagged; with
         none it is left out of the artifact, without any reader-facing note. An
-        UNCHECKED result changes nothing (fail open).
+        UNCHECKED result changes nothing (fail open). RC-94 (section A.75): a
+        source whose host is on the local blocklist is treated the same way,
+        whatever the Safe Browsing status.
 
         ``ValidationResult`` is imported lazily by callers to keep this owner
         independent from the Validator module.  The method accepts its typed
@@ -577,8 +609,8 @@ class ReportService:
                 )
             if any(not isinstance(getattr(block, name, None), str) or not getattr(block, name).strip() for name in ("headline", "factual_summary", "taipei_insight")):
                 raise ValueError("Validation-PASS item prose is incomplete")
-            if link_safety is not None and link_safety.is_flagged(metadata.source_url):
-                metadata, action = self._apply_link_safety(result, metadata, link_safety)
+            if self._exclusion_reasons(metadata.source_url, link_safety):
+                metadata, action = self._apply_source_exclusion(result, metadata, link_safety)
                 link_safety_actions.append(action)
                 if metadata is None:
                     continue
@@ -689,35 +721,60 @@ class ReportService:
                     urls.setdefault(record.evidence.canonical_source_url)
         return tuple(urls)
 
-    @staticmethod
-    def _apply_link_safety(
+    def _exclusion_reasons(
+        self, url: str, link_safety: LinkSafetyResult | None
+    ) -> tuple[SourceExclusionReason, ...]:
+        reasons = []
+        if link_safety is not None and link_safety.is_flagged(url):
+            reasons.append(SourceExclusionReason.SAFE_BROWSING)
+        if self._blocklist.is_blocked(url):
+            reasons.append(SourceExclusionReason.LOCAL_BLOCKLIST)
+        return tuple(reasons)
+
+    def _apply_source_exclusion(
+        self,
         result: ReportWorkflowResult,
         metadata: FormalReportMetadata,
-        link_safety: LinkSafetyResult,
+        link_safety: LinkSafetyResult | None,
     ) -> tuple[FormalReportMetadata | None, LinkSafetyAction]:
-        flagged_url = metadata.source_url
-        threat_types = tuple(link_safety.flagged[flagged_url])
+        """RC-93/RC-94: show the first other member (member order) whose usable
+        source is neither blocklisted nor, under a CHECKED result, unchecked or
+        flagged; with none, leave the event out without a reader-facing note."""
+
+        excluded_url = metadata.source_url
+        reasons = self._exclusion_reasons(excluded_url, link_safety)
+        threat_types = (
+            tuple(link_safety.flagged[excluded_url]) if SourceExclusionReason.SAFE_BROWSING in reasons else ()
+        )
         canonical_id = result.event_group.canonical_candidate_id
         for record in result.member_records:
             if record.candidate.candidate_id == canonical_id:
                 continue
             display = source_display_for(record)
             url = record.evidence.canonical_source_url
-            # Only a URL checked in this same query and not flagged.
-            if display is None or url not in link_safety.checked_urls or link_safety.is_flagged(url):
+            if display is None or self._blocklist.is_blocked(url):
+                continue
+            # Under a CHECKED result, only a URL checked in this same query and
+            # not flagged; an UNCHECKED result is fail open (RC-93).
+            if link_safety is not None and link_safety.checked and (
+                url not in link_safety.checked_urls or link_safety.is_flagged(url)
+            ):
                 continue
             return (
                 replace(metadata, source_url=url, source_display=display),
                 LinkSafetyAction(
                     metadata.event_id,
                     LinkSafetyActionKind.SUBSTITUTED,
-                    flagged_url,
+                    excluded_url,
                     threat_types,
                     replacement_candidate_id=record.candidate.candidate_id,
                     replacement_url=url,
+                    reasons=reasons,
                 ),
             )
-        return None, LinkSafetyAction(metadata.event_id, LinkSafetyActionKind.REMOVED, flagged_url, threat_types)
+        return None, LinkSafetyAction(
+            metadata.event_id, LinkSafetyActionKind.REMOVED, excluded_url, threat_types, reasons=reasons
+        )
 
     def assemble(self, validation_result: Any) -> FinalReportArtifact:
         """Short alias for the final assembly seam."""
@@ -1048,13 +1105,18 @@ _SOURCE_NAME_LIMIT = 80
 # ReportService is the only owner; Markdown, PDF and email render the
 # assembled FinalReportSection titles and never map categories themselves.
 FORMAL_REPORT_SECTIONS: tuple[tuple[CategoryId, str], ...] = (
+    # RC-94 (section A.75, user decision 2026-12-16): technology, procurement,
+    # incidents, operations; the monitored-standards section stays last.
     (CategoryId.TECHNICAL_DEVELOPMENT, "技術新知"),
+    (CategoryId.PROCUREMENT, "機電標案及採購動態"),
     (CategoryId.INCIDENT, "事故及安全事件"),
     (CategoryId.OPERATIONAL_CHANGE, "營運動態"),
-    (CategoryId.PROCUREMENT, "機電標案及採購動態"),
     (CategoryId.NORMATIVE_CHANGE, "規範及標準動態"),
 )
 _CATEGORY_ID_BY_LABEL = {category_id.display_label: category_id for category_id in CategoryId}
+# RC-94 (section A.75): the operations section title, for the email body's
+# operations mode; the email renderer never maps categories itself.
+OPERATIONS_SECTION_TITLE = dict(FORMAL_REPORT_SECTIONS)[CategoryId.OPERATIONAL_CHANGE]
 
 
 def source_display_for(record: EventIdentityRecord) -> str | None:
@@ -1121,6 +1183,7 @@ __all__ = [
     "FinalReportBlock",
     "LinkSafetyAction",
     "LinkSafetyActionKind",
+    "SourceExclusionReason",
     "FinalReportEvent",
     "FinalReportSection",
     "FinalReportArtifact",
@@ -1128,6 +1191,7 @@ __all__ = [
     "ReportAssemblyResult",
     "ReportService",
     "FORMAL_REPORT_SECTIONS",
+    "OPERATIONS_SECTION_TITLE",
     "source_display_for",
     "source_link",
 ]

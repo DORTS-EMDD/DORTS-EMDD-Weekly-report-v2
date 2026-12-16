@@ -22,6 +22,7 @@ from .contracts import (
     CategoryResolutionReason,
     CategoryResult,
     CategoryState,
+    EmSystem,
     EvidenceState,
     EventGroup,
     EventIdentityFacts,
@@ -66,6 +67,8 @@ _CATEGORY_GUIDANCE = (
     "EVENT_OR_EXHIBITION: a meeting, exchange, conference, exhibition, ceremony, visit or presentation that uses, teaches, presents, exhibits or discusses a technology, service, procurement or rule but is not itself one of the actions above. A site visit, inspection tour or safety walk-through by executives, officials or a board (for example a chief executive's safety inspection of a depot before a holiday) is EVENT_OR_EXHIBITION, not OPERATIONAL_GOVERNANCE, unless the evidence reports a decision, service change or safety measure that it produced.",
     "RECOMMENDATION_WITHOUT_ADOPTION: the evidence establishes a recommendation, proposal or suggestion that no competent authority or operator adopted, and no other listed action controls the event.",
     "OTHER: any other principal action that none of the entries above describes.",
+    "em_system: give exactly one value with every principal action (null only together with an unresolved_reason). It names the electrical and mechanical (E&M) system that the news of this event is itself about, judged separately from principal_action: ROLLING_STOCK (trains, trams or metro vehicles: a new or replacement fleet entering service, also the closure or preparation work to put it into service), SIGNALLING_TRAIN_CONTROL (signalling, interlocking, CBTC or other train control), POWER_SUPPLY (traction power, substations, overhead line or third rail), COMMUNICATIONS (radio, passenger information, mobile or network coverage), STATION_EM_EQUIPMENT (station equipment such as lifts or elevators, escalators, platform screen doors, fare gates and ventilation or air conditioning), FARE_TICKETING (ticket media, fare cards and the ticketing or fare-collection system, for example withdrawing a ticket medium from the gates), TRACK_SWITCHES (named track components such as switches or turnouts, rails or sleepers, when their condition, failure, maintenance or replacement is the news), AUTOMATION_CONTROL_CENTRE (works or changes to automate a line for driverless or unattended operation, or the operations control centre itself), NEW_LINE_OPENING (a new line, extension or station that has never carried passengers begins service or is inaugurated), or NONE.",
+    "em_system is NONE when the news is about none of those systems, also when an E&M system, vehicle, depot, control centre or track is only its setting or background: added or cut trips, frequency, headway or timetable changes, dropping, merging or extending a route or service pattern; an existing line or route that resumes service after street, civil or track reconstruction works, or after a stage of such works is completed, even with an opening ceremony or redesigned stops; staffing, hiring, training or work assignments, also of maintenance staff; police, security guard or military patrols and other security measures; passenger behaviour or misconduct, such as trespassing or riding on the outside of trains; strikes, labour disputes and statements or demands about them; and visits or inspections by officials or executives, also when they look at a depot, a control centre or vehicle equipment.",
     "Choose the action the evidence reports as its news, not a consequence of it. A service change is the principal action only when the evidence reports the service change itself as its news.",
     "Severity and report value do not determine the action; they belong to downstream Reportability.",
     "CONFLICTING_CATEGORY_DEFINING_CLAIMS applies only when competing evidence disagrees about the action itself and the supplied evidence cannot resolve the disagreement. Differences only in duration, count, magnitude, exact timing or consequence extent are not such a conflict when the action stays the same.",
@@ -266,6 +269,9 @@ class CategorySemanticResponse:
     announced_opening_date: str | None = None
     # RC-86: {"amount": ..., "scope": ...}, only with PROCUREMENT_AUTHORIZATION.
     authorization_terms: Mapping[str, str] | None = None
+    # RC-94: an EmSystem code with every principal action; null only with an
+    # unresolved_reason.
+    em_system: EmSystem | str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -330,10 +336,19 @@ class _ValidatedCategoryResponse:
     announced_opening_date: date | None = None
     opening_window: str | None = None
     authorization_terms: str | None = None
+    em_system: EmSystem | None = None
 
 
 _RESPONSE_FIELDS = frozenset(
-    {"principal_action", "unresolved_reason", "subtype", "announced_opening_date", "authorization_terms", "citations"}
+    {
+        "principal_action",
+        "unresolved_reason",
+        "subtype",
+        "announced_opening_date",
+        "authorization_terms",
+        "em_system",
+        "citations",
+    }
 )
 _AUTHORIZATION_TERM_FIELDS = frozenset({"amount", "scope"})
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -439,6 +454,23 @@ def _authorization_terms(
     return "STATED"
 
 
+def _em_system(raw: object, action: CategoryPrincipalAction | None) -> EmSystem | None:
+    """RC-94: the E&M system code, required with every principal action.
+
+    A missing or unknown value with an action, or a value with an unresolved
+    reason, is a proposal contract violation (``EM_SYSTEM``), never a Category.
+    """
+
+    if action is None:
+        if raw is not None:
+            raise InvalidCategorySemanticResponse("em_system is null with an unresolved_reason", predicate="EM_SYSTEM")
+        return None
+    try:
+        return EmSystem(raw)
+    except (TypeError, ValueError) as exc:
+        raise InvalidCategorySemanticResponse("em_system must be one of the listed codes", predicate="EM_SYSTEM") from exc
+
+
 def _validate_response(
     raw_response: object,
     request: CategorySemanticRequest,
@@ -451,6 +483,7 @@ def _validate_response(
             "subtype": raw_response.subtype,
             "announced_opening_date": raw_response.announced_opening_date,
             "authorization_terms": raw_response.authorization_terms,
+            "em_system": raw_response.em_system,
             "citations": raw_response.citations,
         }
     elif isinstance(raw_response, Mapping):
@@ -504,10 +537,12 @@ def _validate_response(
     if action is CategoryPrincipalAction.PROCUREMENT_AUTHORIZATION:
         # RC-86: the helper only copied the terms; the Category is Python's.
         mapped = procurement_authorization_category(terms == "STATED")
+    em_system = _em_system(payload["em_system"], action)
 
     if isinstance(mapped, CategoryId):
         return _ValidatedCategoryResponse(
-            action, CategoryState.CATEGORY_ASSIGNED, mapped, subtype, None, citation_spans, announced, window, terms
+            action, CategoryState.CATEGORY_ASSIGNED, mapped, subtype, None, citation_spans, announced, window, terms,
+            em_system,
         )
     # Subtype describes a Category; an unresolved outcome has none to describe.
     return _ValidatedCategoryResponse(
@@ -599,6 +634,7 @@ def _proposal_payload(raw_response: object) -> Mapping[str, Any] | None:
             "subtype": raw_response.subtype,
             "announced_opening_date": raw_response.announced_opening_date,
             "authorization_terms": raw_response.authorization_terms,
+            "em_system": raw_response.em_system,
             "citations": raw_response.citations,
         }
     if isinstance(raw_response, Mapping):
@@ -761,6 +797,8 @@ class Classifier:
                 if response.principal_action is CategoryPrincipalAction.PROCUREMENT_AUTHORIZATION
                 else {}
             ),
+            # RC-94: the helper's E&M system code, validated by Python.
+            "em_system": response.em_system.value if response.em_system else None,
             "source_candidate_ids": [source.candidate_id for source in request.sources],
             # Kept as the stable internal provenance key. Under proposal v4 it
             # means whole-proposal citations, with no support/conflict role split.
@@ -804,6 +842,7 @@ class Classifier:
             subtype=response.subtype,
             classification_reason=f"PRINCIPAL_ACTION_{category_id.value}",
             provenance=provenance,
+            em_system=response.em_system,
         )
 
     evaluate = classify

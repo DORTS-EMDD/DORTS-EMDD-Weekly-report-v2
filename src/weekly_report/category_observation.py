@@ -35,10 +35,10 @@ import re
 from typing import Any
 import unicodedata
 
-from .contracts import CategoryId, CategoryPrincipalAction, CategoryResolutionReason, CategoryState
+from .contracts import CategoryId, CategoryPrincipalAction, CategoryResolutionReason, CategoryState, EmSystem
 from .evidence_sentences import segment_evidence_sentences
 
-CATEGORY_EXCHANGE_OBSERVATION_SCHEMA = "category-exchange-observation-v4"
+CATEGORY_EXCHANGE_OBSERVATION_SCHEMA = "category-exchange-observation-v5"
 REPLAY_SCOPE = "INPUT_EQUIVALENT_SEMANTIC_ONLY"
 FINGERPRINT_CANONICALIZATION = "json sort_keys, separators=(',',':'), ensure_ascii=false, UTF-8"
 
@@ -66,6 +66,7 @@ _CATEGORY_STATES = frozenset(item.value for item in CategoryState)
 _CATEGORY_IDS = frozenset(item.value for item in CategoryId)
 _RESOLUTION_REASONS = frozenset(item.value for item in CategoryResolutionReason)
 _PRINCIPAL_ACTIONS = frozenset(item.value for item in CategoryPrincipalAction)
+_EM_SYSTEMS = frozenset(item.value for item in EmSystem)
 _PREDICATES = frozenset(
     {
         "RESPONSE_SHAPE", "CATEGORY_STATE", "CATEGORY_ID", "SUBTYPE_FORMAT", "RESOLUTION_REASON",
@@ -364,6 +365,8 @@ def _proposal(payload: Mapping[str, Any] | None) -> dict[str, Any] | None:
         "announced_opening_date": _iso_date(payload.get("announced_opening_date")),
         # RC-86: presence only (PRESENT / INVALID_VALUE / null).
         "authorization_terms": _terms_presence(payload.get("authorization_terms")),
+        # RC-94: the allowlisted E&M system code only.
+        "em_system": _allowlisted(payload.get("em_system"), _EM_SYSTEMS),
         "citations": citations,
         "citations_omitted": omitted,
     }

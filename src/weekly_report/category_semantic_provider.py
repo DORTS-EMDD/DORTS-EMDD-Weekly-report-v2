@@ -20,7 +20,7 @@ from .classifier import (
     Classifier,
     InvalidCategorySemanticResponse,
 )
-from .contracts import CATEGORY_SUBTYPE_PATTERN, CategoryPrincipalAction
+from .contracts import CATEGORY_SUBTYPE_PATTERN, CategoryPrincipalAction, EmSystem
 from .maiagent_transport import (
     MaiAgentHttpResponse,
     MaiAgentJsonHttpTransport,
@@ -33,8 +33,8 @@ from .maiagent_transport import (
 )
 
 
-CATEGORY_SEMANTIC_PROMPT_VERSION = "category-principal-action-v17"
-CATEGORY_SEMANTIC_SCHEMA_VERSION = "category-proposal-v10"
+CATEGORY_SEMANTIC_PROMPT_VERSION = "category-principal-action-v18"
+CATEGORY_SEMANTIC_SCHEMA_VERSION = "category-proposal-v11"
 MAIAGENT_CATEGORY_SEMANTIC_HELPER_VERSION = "maiagent-chatbot-adapter-v2"
 MAIAGENT_CATEGORY_PROVIDER_IDENTIFIER = "maiagent-chatbot-completions"
 MAIAGENT_CATEGORY_MESSAGE_VERSION = "category-full-response-contract-v2"
@@ -109,9 +109,25 @@ _CATEGORY_RESPONSE_SCHEMA: dict[str, Any] = {
                 },
             ]
         },
+        # RC-94 (section A.75): the E&M system the news is about, or NONE,
+        # with every principal action; Reportability reads it for operations.
+        "em_system": {
+            "anyOf": [
+                {"type": "string", "enum": [item.value for item in EmSystem]},
+                {"type": "null"},
+            ]
+        },
         "citations": {"type": "array", "minItems": 1, "items": _CITATION_SCHEMA},
     },
-    "required": ["principal_action", "unresolved_reason", "subtype", "announced_opening_date", "authorization_terms", "citations"],
+    "required": [
+        "principal_action",
+        "unresolved_reason",
+        "subtype",
+        "announced_opening_date",
+        "authorization_terms",
+        "em_system",
+        "citations",
+    ],
     "oneOf": [
         {
             "properties": {

@@ -1,0 +1,9 @@
+{
+  "version": "source-blocklist-v1",
+  "domains": [
+    {
+      "domain": "drbna.cz",
+      "note": "2026-12-16：含此網址的週報會被市府 Outlook 自動刪除"
+    }
+  ]
+}
