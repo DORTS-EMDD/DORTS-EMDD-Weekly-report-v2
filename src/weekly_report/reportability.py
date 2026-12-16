@@ -376,20 +376,28 @@ class Reportability:
             )
         # RC-94 (section A.75): while operations keep only E&M news, an
         # OPERATIONAL_CHANGE event whose Category result names no E&M system
-        # is not reported; Reportability reads the fact, it never judges it.
+        # (OPERATIONS_NOT_EM) or has no valid one (OPERATIONS_EM_UNKNOWN) is not
+        # reported; Reportability reads the fact, it never judges it. With the
+        # filter at ALL, and for every other Category, em_system is not read.
         if (
             self._operations_filter is OperationsFilter.EM_ONLY
             and record.category_result.primary_category_id is CategoryId.OPERATIONAL_CHANGE
-            and record.category_result.em_system is EmSystem.NONE
+            and record.category_result.em_system in (None, EmSystem.NONE)
         ):
+            unknown = record.category_result.em_system is None
+            reason = ReportabilityReason.OPERATIONS_EM_UNKNOWN if unknown else ReportabilityReason.OPERATIONS_NOT_EM
             return ReportabilityResult(
                 event_id=record.event_group.event_id,
                 reportability_state=ReportabilityState.NOT_REPORTABLE,
-                reportability_reason=ReportabilityReason.OPERATIONS_NOT_EM,
+                reportability_reason=reason,
                 provenance=ReportabilityEvidenceProvenance(
                     examined_candidate_ids=tuple(record.event_group.member_candidate_ids),
                     support_spans=(),
-                    rationale="[OPERATIONS_NOT_EM] the Category result names no E&M system",
+                    rationale=(
+                        f"[{reason.value}] the Category result has no valid em_system"
+                        if unknown
+                        else f"[{reason.value}] the Category result names no E&M system"
+                    ),
                 ),
             )
         result = self._evaluate_value_path(record, event_id)

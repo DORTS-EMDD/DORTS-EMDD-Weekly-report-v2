@@ -4924,9 +4924,14 @@ SELECTION_AUDIT_VERSION = selection-audit-v6 (RC-93)
     `COMMUNICATIONS` 通訊, `STATION_EM_EQUIPMENT` 車站機電設備（電梯、電扶梯、月臺門、
     閘門、空調等）, `FARE_TICKETING` 票證／收費系統, `TRACK_SWITCHES` 軌道／道岔,
     `AUTOMATION_CONTROL_CENTRE` 自動化／行控中心, `NEW_LINE_OPENING` 新線或延伸段通車,
-    or `NONE`. It is required with every principal action and null only with
-    an unresolved reason; a missing, unknown or misplaced value is a disclosed
-    proposal contract violation (`EM_SYSTEM`), never a Category.
+    or `NONE`. The prompt asks for it with every principal action (null only
+    with an unresolved reason), but the response contract does not depend on
+    it (amendment, user decision 2026-12-16): the field may be missing, and a
+    null, unknown or malformed value, or a value given with an unresolved
+    reason, is read as "no valid value" for every Category. It is never a
+    proposal contract violation, a `TechnicalGap`, a correction or a retry, and
+    it never fails the response or drops an event; the field is used only to
+    filter operations events.
   * The prompt (`category-principal-action-v18`, schema `category-proposal-v11`)
     defines each value and the general `NONE` cases: trip, frequency, headway,
     timetable or route-pattern changes; an existing line resuming service after
@@ -4935,15 +4940,20 @@ SELECTION_AUDIT_VERSION = selection-audit-v6 (RC-93)
     behaviour; strikes, labour disputes and statements about them; visits or
     inspections by officials or executives. It names no news item.
   * The Classifier validates the code and keeps it on `CategoryResult.em_system`
-    (required for an `OPERATIONAL_CHANGE` result, absent when no Category was
-    assigned). The code never changes the Category mapping, and it is not the E&M
+    (`None` when the helper gave no valid one and when no Category was assigned;
+    `provenance.em_system_status` records `VALID`, `MISSING`, `INVALID` or
+    `UNUSED` for observation only). The code never changes the Category mapping, and it is not the E&M
     Taxonomy: the seven Taxonomy systems (section M) are unchanged and still no
     survival gate.
-  * Reportability decides (it reads the fact, as RC-59 reads the Scope fact):
-    while the switch is `EM_ONLY`, an `OPERATIONAL_CHANGE` event whose Category
-    result has `em_system = NONE` is `NOT_REPORTABLE` with the reason
-    `OPERATIONS_NOT_EM`, without a helper call. Technology, procurement,
-    incident and normative events are never filtered.
+  * Reportability decides (it reads the fact, as RC-59 reads the Scope fact),
+    without a helper call, and only for `OPERATIONAL_CHANGE` events while the
+    switch is `EM_ONLY`: `em_system = NONE` is `NOT_REPORTABLE` with the reason
+    `OPERATIONS_NOT_EM`; a missing or invalid value (`em_system` is `None`) is
+    `NOT_REPORTABLE` with the separate reason `OPERATIONS_EM_UNKNOWN` (a domain
+    result, not a technical gap, so the run status and exit code are
+    unchanged). With the switch at `ALL`, a missing or invalid value drops
+    nothing. Technology, procurement, incident and normative events never read
+    the field, so a missing or invalid value cannot drop them.
   * Switch 營運動態篩選 (`operations_filter`): `EM_ONLY` 只留機電 (default) or `ALL`
     全部, in `src/weekly_report/report_options.json`, the one place to change it.
 * **Email operations section (user decision).** Switch 內文營運動態
@@ -4967,9 +4977,10 @@ SELECTION_AUDIT_VERSION = selection-audit-v6 (RC-93)
   records the URL and `reasons`, and a removed event blocked only by the list
   ends at `FINAL_REPORT:LOCAL_BLOCKLIST`.
 * **Observation.** The run summary adds `operations_em_kept=N
-  operations_em_dropped=M email_operations_mode=... blocklist_removed=N
-  blocklist_substituted=M` (kept and dropped count the operations events that
-  Reportability evaluated); the selection audit (`selection-audit-v7`) shows
+  operations_em_dropped=M operations_em_unknown=K email_operations_mode=...
+  blocklist_removed=N blocklist_substituted=M` (kept, dropped and unknown count
+  the operations events that Reportability evaluated, by `OPERATIONS_NOT_EM`
+  and `OPERATIONS_EM_UNKNOWN`); the selection audit (`selection-audit-v7`) shows
   `events[].category.em_system`, and the Category exchange record
   (`category-exchange-observation-v5`) the allowlisted code.
 * **Test data.** The 19 operations items of the 2026-12-07..12-13 report (Run
@@ -4983,7 +4994,8 @@ SELECTION_AUDIT_VERSION = selection-audit-v6 (RC-93)
 FORMAL_REPORT_SECTION_ORDER = 技術新知 > 機電標案及採購動態 > 事故及安全事件 > 營運動態 > 規範及標準動態 (RC-94)
 EM_SYSTEM_OWNER = Classifier (validated helper field of the RC-80 call; no extra call)
 EM_SYSTEM_VALUES = ROLLING_STOCK, SIGNALLING_TRAIN_CONTROL, POWER_SUPPLY, COMMUNICATIONS, STATION_EM_EQUIPMENT, FARE_TICKETING, TRACK_SWITCHES, AUTOMATION_CONTROL_CENTRE, NEW_LINE_OPENING, NONE
-OPERATIONS_FILTER_OWNER = Reportability (OPERATIONAL_CHANGE + em_system NONE + EM_ONLY -> NOT_REPORTABLE OPERATIONS_NOT_EM)
+OPERATIONS_FILTER_OWNER = Reportability (OPERATIONAL_CHANGE + EM_ONLY: em_system NONE -> NOT_REPORTABLE OPERATIONS_NOT_EM; em_system missing/invalid -> NOT_REPORTABLE OPERATIONS_EM_UNKNOWN, not a technical gap)
+EM_SYSTEM_FAILURE = never: a missing or invalid em_system is ignored for every other Category and under ALL, never a violation, gap or retry
 REPORT_SWITCHES = src/weekly_report/report_options.json: operations_filter EM_ONLY|ALL, email_operations_mode TITLES_ONLY|LINKS|OMIT
 SOURCE_BLOCKLIST = src/weekly_report/source_blocklist.json, host == domain or endswith "." + domain; applied by ReportService at assembly
 CATEGORY_PROMPT_VERSION = category-principal-action-v18; CATEGORY_SCHEMA_VERSION = category-proposal-v11
@@ -7297,8 +7309,9 @@ standard is `NOT_REPORTABLE` with `OUTSIDE_MONITORED_STANDARDS`. Since RC-59
 members, which Reportability reads and never re-derives. Since RC-94 (section
 A.75), while the `operations_filter` switch is `EM_ONLY`, an `OPERATIONAL_CHANGE`
 event whose Category result has `em_system = NONE` is `NOT_REPORTABLE` with
-`OPERATIONS_NOT_EM`; Reportability reads the Classifier's validated field and
-calls no helper. This is a semantic result,
+`OPERATIONS_NOT_EM`, and one with no valid `em_system` with
+`OPERATIONS_EM_UNKNOWN`; Reportability reads the Classifier's validated field
+and calls no helper. This is a semantic result,
 not a technical failure or a claim that the event has no value in every
 context.
 
@@ -8157,8 +8170,9 @@ query flagged shows another unflagged member's source of the same Event Group,
 or is left out when there is none; an `UNCHECKED` check changes nothing.
 RC-94 (section A.75): a canonical source on the local blocklist is treated the
 same way, whatever the Safe Browsing status; an operations event whose Category
-result names no E&M system is `NOT_REPORTABLE` (`OPERATIONS_NOT_EM`) while the
-switch is `EM_ONLY`, so it is not written, validated or counted.
+result names no E&M system (`OPERATIONS_NOT_EM`) or no valid one
+(`OPERATIONS_EM_UNKNOWN`) is `NOT_REPORTABLE` while the switch is `EM_ONLY`, so
+it is not written, validated or counted.
 
 0 篇仍建立正式 artifact：
 

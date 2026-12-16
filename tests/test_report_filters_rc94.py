@@ -196,6 +196,7 @@ class OperationsFilterFixtureTests(TestCase):
             {
                 "operations_em_kept": 8,
                 "operations_em_dropped": 11,
+                "operations_em_unknown": 0,
                 "email_operations_mode": "TITLES_ONLY",
                 "blocklist_removed": 0,
                 "blocklist_substituted": 0,
@@ -263,15 +264,63 @@ class EmSystemContractTests(TestCase):
             ["車輛", "號誌／列車控制", "供電", "通訊", "車站機電設備", "票證／收費系統", "軌道／道岔", "自動化／行控中心", "新線或延伸段通車", "無"],
         )
 
-    def test_missing_unknown_or_misplaced_values_are_disclosed_violations(self):
-        for value in (None, "ESCALATOR", 3):
-            with self.subTest(value=value):
-                with self.assertRaises(CategoryProposalViolation) as raised:
-                    self._classify(em_system=value)
-                self.assertEqual(raised.exception.failure_class, "EM_SYSTEM")
-        with self.assertRaises(CategoryProposalViolation) as raised:
-            self._classify(principal_action=None, unresolved_reason="NO_UNIQUE_PRINCIPAL_ACTION", em_system="NONE")
-        self.assertEqual(raised.exception.failure_class, "EM_SYSTEM")
+    def test_a_missing_or_invalid_value_never_fails_the_response(self):
+        # RC-94 amendment: em_system only feeds the operations filter, so its
+        # absence or invalidity is read as "no valid value" for every Category.
+        base = {
+            "unresolved_reason": None,
+            "subtype": None,
+            "announced_opening_date": None,
+            "authorization_terms": None,
+            "citations": [{"source_ref": "M1", "sentence_ids": ["S1"]}],
+        }
+        actions = {
+            "TECHNOLOGY_TRIAL_OR_DEPLOYMENT": CategoryId.TECHNICAL_DEVELOPMENT,
+            "FORMAL_PROCUREMENT_ACTION": CategoryId.PROCUREMENT,
+            "INCIDENT_OR_FAILURE": CategoryId.INCIDENT,
+            "SERVICE_CHANGE": CategoryId.OPERATIONAL_CHANGE,
+            "PROJECT_STEP": None,
+        }
+        shapes = {
+            "key missing": {},
+            "null": {"em_system": None},
+            "unknown value": {"em_system": "ESCALATOR"},
+            "lower case": {"em_system": "none"},
+            "number": {"em_system": 3},
+            "object": {"em_system": {"code": "NONE"}},
+            "list": {"em_system": ["NONE"]},
+        }
+        for action, category_id in actions.items():
+            for label, extra in shapes.items():
+                with self.subTest(action=action, shape=label):
+                    calls = []
+
+                    def helper(request, reply=dict(base, principal_action=action, **extra)):
+                        calls.append(request)
+                        return reply
+
+                    record = _record("C1", "The operator did something on the metro line.")
+                    result = Classifier(helper).classify(_group((record,)), (record,))
+                    self.assertEqual(len(calls), 1)  # no correction request, no retry
+                    self.assertIsNone(result.em_system)
+                    self.assertEqual(result.primary_category_id, category_id)
+                    self.assertEqual(
+                        result.category_state,
+                        CategoryState.CATEGORY_ASSIGNED if category_id else CategoryState.CATEGORY_UNRESOLVED,
+                    )
+                    self.assertEqual(result.provenance["em_system"] if category_id else None, None)
+
+    def test_the_read_status_is_recorded_for_observation(self):
+        status = lambda **extra: self._classify(**extra).provenance["em_system_status"]  # noqa: E731
+        self.assertEqual(status(), "VALID")
+        self.assertEqual(status(em_system=None), "MISSING")
+        self.assertEqual(status(em_system="ESCALATOR"), "INVALID")
+        self.assertEqual(status(em_system=3), "INVALID")
+
+    def test_a_value_given_with_an_unresolved_reason_is_ignored(self):
+        result = self._classify(principal_action=None, unresolved_reason="NO_UNIQUE_PRINCIPAL_ACTION", em_system="NONE")
+        self.assertIs(result.category_state, CategoryState.CATEGORY_UNRESOLVED)
+        self.assertIsNone(result.em_system)
 
     def test_the_field_never_changes_the_category(self):
         for value in ("NONE", "ROLLING_STOCK"):
@@ -281,15 +330,15 @@ class EmSystemContractTests(TestCase):
         self.assertIs(unresolved.category_state, CategoryState.CATEGORY_UNRESOLVED)
         self.assertIsNone(unresolved.em_system)
 
-    def test_an_operations_category_result_requires_the_field(self):
-        with self.assertRaises(ValueError):
-            CategoryResult(
-                CategoryState.CATEGORY_ASSIGNED,
-                event_id="E1",
-                primary_category_id=CategoryId.OPERATIONAL_CHANGE,
-                primary_category=CategoryId.OPERATIONAL_CHANGE.display_label,
-                classification_reason="PRINCIPAL_ACTION_OPERATIONAL_CHANGE",
-            )
+    def test_an_operations_category_result_may_have_no_valid_value(self):
+        result = CategoryResult(
+            CategoryState.CATEGORY_ASSIGNED,
+            event_id="E1",
+            primary_category_id=CategoryId.OPERATIONAL_CHANGE,
+            primary_category=CategoryId.OPERATIONAL_CHANGE.display_label,
+            classification_reason="PRINCIPAL_ACTION_OPERATIONAL_CHANGE",
+        )
+        self.assertIsNone(result.em_system)
 
     def test_the_prompt_states_the_rules_without_naming_the_fixture_news(self):
         guidance = "\n".join(classifier_module._CATEGORY_GUIDANCE)
@@ -312,6 +361,106 @@ class EmSystemContractTests(TestCase):
             "t+", "143", "Hochul", "Puente",
         ):
             self.assertNotIn(name, guidance)
+
+
+# ---------------------------------------------------------------------------
+# RC-94 amendment: a missing or invalid em_system only matters to operations.
+
+
+def _chain(action, extra, operations_filter):
+    """Real Classifier (fixed reply) -> real Reportability for one event."""
+
+    reply = {
+        "principal_action": action,
+        "unresolved_reason": None,
+        "subtype": None,
+        "announced_opening_date": None,
+        "authorization_terms": None,
+        "citations": [{"source_ref": "M1", "sentence_ids": ["S1"]}],
+        **extra,
+    }
+    provider = _ValueProvider()
+    record = _record("C1", "The operator did something substantive on the metro line.")
+    group = _group((record,), event_id="E1")
+    category = Classifier(lambda request: reply).classify(group, (record,))
+    decision = EventDecisionRecord(
+        group, (record,), category, TaxonomyResult(TaxonomyState.TAXONOMY_EVALUATED, event_id="E1")
+    )
+    result = Reportability(provider, operations_filter=operations_filter).evaluate(decision)
+    return category, result, provider, ReportWorkflowResult(decision, result)
+
+
+_MISSING_OR_INVALID = (
+    {},
+    {"em_system": None},
+    {"em_system": "ESCALATOR"},
+    {"em_system": 3},
+)
+
+
+class MissingEmSystemTests(TestCase):
+    def test_other_categories_are_collected_as_usual_whatever_em_system_says(self):
+        for action, category_id in (
+            ("TECHNOLOGY_TRIAL_OR_DEPLOYMENT", CategoryId.TECHNICAL_DEVELOPMENT),
+            ("FORMAL_PROCUREMENT_ACTION", CategoryId.PROCUREMENT),
+            ("INCIDENT_OR_FAILURE", CategoryId.INCIDENT),
+        ):
+            for operations_filter in OperationsFilter:
+                for extra in _MISSING_OR_INVALID:
+                    with self.subTest(action=action, filter=operations_filter, extra=extra):
+                        category, result, provider, _ = _chain(action, extra, operations_filter)
+                        self.assertIs(category.primary_category_id, category_id)
+                        self.assertIs(result.reportability_state, ReportabilityState.REPORTABLE)
+                        self.assertIsNone(result.reportability_reason)
+                        self.assertEqual(provider.calls, ["E1"])
+
+    def test_with_the_filter_at_all_an_operations_event_is_kept(self):
+        for extra in _MISSING_OR_INVALID:
+            with self.subTest(extra=extra):
+                category, result, provider, _ = _chain("SERVICE_CHANGE", extra, OperationsFilter.ALL)
+                self.assertIs(category.primary_category_id, CategoryId.OPERATIONAL_CHANGE)
+                self.assertIs(result.reportability_state, ReportabilityState.REPORTABLE)
+                self.assertEqual(provider.calls, ["E1"])
+
+    def test_with_em_only_an_unknown_operations_event_is_left_out_with_its_own_reason(self):
+        for extra in _MISSING_OR_INVALID:
+            with self.subTest(extra=extra):
+                category, result, provider, _ = _chain("SERVICE_CHANGE", extra, OperationsFilter.EM_ONLY)
+                self.assertIs(category.primary_category_id, CategoryId.OPERATIONAL_CHANGE)
+                self.assertIs(result.reportability_state, ReportabilityState.NOT_REPORTABLE)
+                self.assertIs(result.reportability_reason, ReportabilityReason.OPERATIONS_EM_UNKNOWN)
+                self.assertNotEqual(result.reportability_reason, ReportabilityReason.OPERATIONS_NOT_EM)
+                self.assertEqual(provider.calls, [])
+        # A stated NONE keeps its own reason.
+        _, result, _, _ = _chain("SERVICE_CHANGE", {"em_system": "NONE"}, OperationsFilter.EM_ONLY)
+        self.assertIs(result.reportability_reason, ReportabilityReason.OPERATIONS_NOT_EM)
+
+    def test_it_is_not_a_technical_gap_and_the_summary_counts_it_apart(self):
+        # No exception, so the application records no TechnicalGap and the run
+        # stays SUCCESS (exit 0); the three outcomes are counted separately.
+        flows = [
+            _chain("SERVICE_CHANGE", {}, OperationsFilter.EM_ONLY)[3],
+            _chain("SERVICE_CHANGE", {"em_system": "ESCALATOR"}, OperationsFilter.EM_ONLY)[3],
+            _chain("SERVICE_CHANGE", {"em_system": "NONE"}, OperationsFilter.EM_ONLY)[3],
+            _chain("SERVICE_CHANGE", {"em_system": "POWER_SUPPLY"}, OperationsFilter.EM_ONLY)[3],
+            _chain("TECHNOLOGY_TRIAL_OR_DEPLOYMENT", {}, OperationsFilter.EM_ONLY)[3],
+        ]
+        counts = report_filter_counts(SimpleNamespace(downstream_results=tuple(flows), final_report=None))
+        self.assertEqual(
+            (counts["operations_em_kept"], counts["operations_em_dropped"], counts["operations_em_unknown"]), (1, 1, 2)
+        )
+
+    def test_an_unknown_operations_event_leaves_the_run_successful(self):
+        outcome = _run("https://one.example/1", OTHER_URL, merge=False)
+        self.assertIs(outcome.status, ProductionRunStatus.SUCCESS)
+        self.assertEqual(outcome.technical_gaps if hasattr(outcome, "technical_gaps") else (), ())
+        self.assertIn("operations_em_unknown=0", outcome.summary())
+        flows = (_chain("SERVICE_CHANGE", {}, OperationsFilter.EM_ONLY)[3],)
+        counts = report_filter_counts(SimpleNamespace(downstream_results=flows, final_report=None))
+        result = replace(outcome, report_filters=counts)
+        self.assertIn("operations_em_unknown=1", result.summary())
+        self.assertIs(result.status, ProductionRunStatus.SUCCESS)
+        self.assertTrue(result.complete)
 
 
 # ---------------------------------------------------------------------------
@@ -633,7 +782,9 @@ class BlocklistApplicationTests(TestCase):
         summary = _run("https://one.example/1", OTHER_URL, merge=False).summary()
         for key in REPORT_FILTER_KEYS:
             self.assertRegex(summary, rf"\b{key}=")
-        self.assertIn("operations_em_kept=0 operations_em_dropped=0 email_operations_mode=TITLES_ONLY", summary)
+        self.assertIn(
+            "operations_em_kept=0 operations_em_dropped=0 operations_em_unknown=0 email_operations_mode=TITLES_ONLY", summary
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -649,6 +800,9 @@ class DocumentTests(TestCase):
         self.assertIn("OPERATIONS_NOT_EM", contract)
         self.assertIn("RC-94", agents)
         self.assertIn("OPERATIONS_NOT_EM", agents)
+        for text in (contract, agents, handbook):
+            self.assertIn("OPERATIONS_EM_UNKNOWN", text)
+            self.assertIn("operations_em_unknown", text)
         for text in ("report_options.json", "source_blocklist.json", "operations_filter", "email_operations_mode",
                      "operations_em_kept", "blocklist_removed"):
             self.assertIn(text, handbook)

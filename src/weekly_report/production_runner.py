@@ -421,7 +421,7 @@ class ProductionRunResult:
     # RC-93 (section A.74): the pre-delivery Safe Browsing check (status with
     # checked/flagged counts, or UNCHECKED with a reason); empty when not run.
     link_safety: Mapping[str, Any] = field(default_factory=dict)
-    # RC-94 (section A.75): operations_em_kept / operations_em_dropped (the
+    # RC-94 (section A.75): operations_em_kept / operations_em_dropped / operations_em_unknown (the
     # E&M filter's counts over operations events Reportability evaluated),
     # email_operations_mode, blocklist_removed / blocklist_substituted; empty
     # when no report was assembled. Observation only.
@@ -718,6 +718,7 @@ class ProductionRunResult:
 REPORT_FILTER_KEYS = (
     "operations_em_kept",
     "operations_em_dropped",
+    "operations_em_unknown",
     "email_operations_mode",
     "blocklist_removed",
     "blocklist_substituted",
@@ -728,7 +729,7 @@ def report_filter_counts(result: Any, options: ReportOptions | None = None) -> d
     """RC-94 run-summary counts, read from the owners' results; decides nothing."""
 
     options = report_options() if options is None else options
-    kept = dropped = 0
+    kept = dropped = unknown = 0
     for flow in getattr(result, "downstream_results", None) or ():
         reportability = getattr(flow, "reportability_result", None)
         category = getattr(getattr(flow, "decision", None), "category_result", None)
@@ -736,6 +737,8 @@ def report_filter_counts(result: Any, options: ReportOptions | None = None) -> d
             continue
         if reportability.reportability_reason is ReportabilityReason.OPERATIONS_NOT_EM:
             dropped += 1
+        elif reportability.reportability_reason is ReportabilityReason.OPERATIONS_EM_UNKNOWN:
+            unknown += 1
         else:
             kept += 1
     removed = substituted = 0
@@ -750,6 +753,7 @@ def report_filter_counts(result: Any, options: ReportOptions | None = None) -> d
     return {
         "operations_em_kept": kept,
         "operations_em_dropped": dropped,
+        "operations_em_unknown": unknown,
         "email_operations_mode": options.email_operations_mode.value,
         "blocklist_removed": removed,
         "blocklist_substituted": substituted,

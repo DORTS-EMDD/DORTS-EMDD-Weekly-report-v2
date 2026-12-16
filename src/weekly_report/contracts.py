@@ -858,8 +858,9 @@ class CategoryResult:
     classification_reason: str | None = None
     category_resolution_reason: CategoryResolutionReason | None = None
     provenance: Mapping[str, Any] = field(default_factory=dict)
-    # RC-94 (section A.75): required for an OPERATIONAL_CHANGE event, optional
-    # for other assigned Categories, absent when no Category was assigned.
+    # RC-94 (section A.75): the validated E&M system code; None when the helper
+    # gave none or an invalid one, and when no Category was assigned. Only
+    # Reportability reads it, for OPERATIONAL_CHANGE events.
     em_system: EmSystem | None = None
 
     def __post_init__(self) -> None:
@@ -913,8 +914,6 @@ class CategoryResult:
                 raise ValueError("classification_reason must identify the principal action")
             if resolution_reason is not None:
                 raise ValueError("CATEGORY_ASSIGNED cannot carry a resolution reason")
-            if category_id is CategoryId.OPERATIONAL_CHANGE and self.em_system is None:
-                raise ValueError("an OPERATIONAL_CHANGE Category requires em_system (RC-94)")
         elif state is CategoryState.CATEGORY_UNRESOLVED:
             if not self.event_id.strip():
                 raise ValueError("CATEGORY_UNRESOLVED requires event_id")
@@ -1290,6 +1289,10 @@ class ReportabilityReason(StrEnum):
     # RC-94 (section A.75): an OPERATIONAL_CHANGE event whose Category result
     # names no E&M system (em_system NONE) while operations keep only E&M news.
     OPERATIONS_NOT_EM = "OPERATIONS_NOT_EM"
+    # RC-94 amendment: an OPERATIONAL_CHANGE event whose Category result has no
+    # valid em_system (missing or invalid) while operations keep only E&M news.
+    # Not a technical gap.
+    OPERATIONS_EM_UNKNOWN = "OPERATIONS_EM_UNKNOWN"
 
 
 class ReportabilityOccurrence(StrEnum):

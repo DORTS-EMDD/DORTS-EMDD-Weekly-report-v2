@@ -337,19 +337,16 @@ class _ValidatedCategoryResponse:
     opening_window: str | None = None
     authorization_terms: str | None = None
     em_system: EmSystem | None = None
+    em_system_status: str = "MISSING"
 
 
 _RESPONSE_FIELDS = frozenset(
-    {
-        "principal_action",
-        "unresolved_reason",
-        "subtype",
-        "announced_opening_date",
-        "authorization_terms",
-        "em_system",
-        "citations",
-    }
+    {"principal_action", "unresolved_reason", "subtype", "announced_opening_date", "authorization_terms", "citations"}
 )
+# RC-94 (section A.75, amended): em_system is the only field a response may
+# omit; it is read by Reportability for operations events alone, so its absence
+# or invalidity never fails a response.
+_OPTIONAL_RESPONSE_FIELDS = frozenset({"em_system"})
 _AUTHORIZATION_TERM_FIELDS = frozenset({"amount", "scope"})
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _CITATION_FIELDS = frozenset({"source_ref", "sentence_ids"})
@@ -454,21 +451,30 @@ def _authorization_terms(
     return "STATED"
 
 
-def _em_system(raw: object, action: CategoryPrincipalAction | None) -> EmSystem | None:
-    """RC-94: the E&M system code, required with every principal action.
+def _em_system(payload: Mapping[str, Any], action: CategoryPrincipalAction | None) -> tuple[EmSystem | None, str]:
+    """RC-94: the helper's E&M system code and how it was read, never a violation.
 
-    A missing or unknown value with an action, or a value with an unresolved
-    reason, is a proposal contract violation (``EM_SYSTEM``), never a Category.
+    ``em_system`` only feeds the operations E&M filter, so a missing, null,
+    unknown or malformed value (or one given with an unresolved reason) is
+    read as absent: ``(None, "MISSING" | "INVALID" | "UNUSED")``. It never
+    fails the response, raises a violation or changes the Category.
     """
 
+    if "em_system" not in payload:
+        return None, "MISSING"
+    raw = payload["em_system"]
     if action is None:
-        if raw is not None:
-            raise InvalidCategorySemanticResponse("em_system is null with an unresolved_reason", predicate="EM_SYSTEM")
-        return None
-    try:
-        return EmSystem(raw)
-    except (TypeError, ValueError) as exc:
-        raise InvalidCategorySemanticResponse("em_system must be one of the listed codes", predicate="EM_SYSTEM") from exc
+        return None, "UNUSED" if raw is None else "INVALID"
+    if raw is None:
+        return None, "MISSING"
+    if isinstance(raw, EmSystem):
+        return raw, "VALID"
+    if isinstance(raw, str):
+        try:
+            return EmSystem(raw), "VALID"
+        except ValueError:
+            pass
+    return None, "INVALID"
 
 
 def _validate_response(
@@ -491,7 +497,7 @@ def _validate_response(
     else:
         raise InvalidCategorySemanticResponse("response must be an object", predicate="RESPONSE_SHAPE")
 
-    if frozenset(payload) != _RESPONSE_FIELDS:
+    if not _RESPONSE_FIELDS <= frozenset(payload) <= _RESPONSE_FIELDS | _OPTIONAL_RESPONSE_FIELDS:
         raise InvalidCategorySemanticResponse("response fields do not match schema", predicate="RESPONSE_SHAPE")
     raw_action, raw_reason = payload["principal_action"], payload["unresolved_reason"]
     if (raw_action is None) == (raw_reason is None):
@@ -537,12 +543,12 @@ def _validate_response(
     if action is CategoryPrincipalAction.PROCUREMENT_AUTHORIZATION:
         # RC-86: the helper only copied the terms; the Category is Python's.
         mapped = procurement_authorization_category(terms == "STATED")
-    em_system = _em_system(payload["em_system"], action)
+    em_system, em_system_status = _em_system(payload, action)
 
     if isinstance(mapped, CategoryId):
         return _ValidatedCategoryResponse(
             action, CategoryState.CATEGORY_ASSIGNED, mapped, subtype, None, citation_spans, announced, window, terms,
-            em_system,
+            em_system, em_system_status,
         )
     # Subtype describes a Category; an unresolved outcome has none to describe.
     return _ValidatedCategoryResponse(
@@ -799,6 +805,7 @@ class Classifier:
             ),
             # RC-94: the helper's E&M system code, validated by Python.
             "em_system": response.em_system.value if response.em_system else None,
+            "em_system_status": response.em_system_status,
             "source_candidate_ids": [source.candidate_id for source in request.sources],
             # Kept as the stable internal provenance key. Under proposal v4 it
             # means whole-proposal citations, with no support/conflict role split.

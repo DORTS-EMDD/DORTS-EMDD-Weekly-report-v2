@@ -51,6 +51,8 @@ class ReportabilityContractTests(TestCase):
                 "OUTSIDE_MONITORED_STANDARDS": "OUTSIDE_MONITORED_STANDARDS",
                 # RC-94 (section A.75): an operations event naming no E&M system.
                 "OPERATIONS_NOT_EM": "OPERATIONS_NOT_EM",
+                # RC-94 amendment: an operations event with no valid em_system.
+                "OPERATIONS_EM_UNKNOWN": "OPERATIONS_EM_UNKNOWN",
             },
         )
 
