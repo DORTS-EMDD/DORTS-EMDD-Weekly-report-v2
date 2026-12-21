@@ -4879,7 +4879,7 @@ AGREED_FUTURE_DEMONSTRATION = TECHNOLOGY_COOPERATION_AGREEMENT = OPERATIONAL_CHA
   nothing is cached or kept between runs. A verdict is used only within 30
   minutes of its query (`LinkSafetyService.fresh`); an older one is
   `UNCHECKED` (`STALE`). When the check is `CHECKED`, the PDF and the email end
-  with the line 「本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。」;
+  with the line 「本期連結均已通過 Google Safe Browsing 安全檢查。」;
   when it is `UNCHECKED` the line is omitted, because the links were not
   checked. The Markdown artifact and the report content are unchanged.
 * **Run summary.** `link_safety=CHECKED checked=N flagged=M`, or

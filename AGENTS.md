@@ -906,7 +906,7 @@ Transport retry 與 semantic correction 必須分開計算。
   * Fail open：缺金鑰、HTTP 錯誤、逾時、連線錯誤或回應無法解析時為 UNCHECKED（任一批失敗即整體 UNCHECKED），
     不移除任何事件、照常寄出，狀態 SUCCESS_WITH_TECHNICAL_GAPS（exit 2），不會讓整期失敗。
   * 條款：只作非商業用途；不快取，每次執行重新查詢，判定只在查詢後 30 分鐘內使用（逾時為 UNCHECKED／STALE）。
-    CHECKED 時信件與 PDF 頁尾加「本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。」，
+    CHECKED 時信件與 PDF 頁尾加「本期連結均已通過 Google Safe Browsing 安全檢查。」，
     UNCHECKED 時不加（連結並未檢查）。
   * run summary：`link_safety=CHECKED checked=N flagged=M` 或 `link_safety=UNCHECKED reason=...`。
   * workflow：production job 傳入 secret `SAFE_BROWSING_API_KEY`；dispatch 輸入 `link_safety_probe`（預設 false）只跑
