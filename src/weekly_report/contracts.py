@@ -1315,6 +1315,9 @@ class ReportabilityOccurrence(StrEnum):
     AWARD_OR_RANKING = "AWARD_OR_RANKING"
     VISIT_INSPECTION_OR_STATEMENT = "VISIT_INSPECTION_OR_STATEMENT"
     FEATURE_OR_BACKGROUND = "FEATURE_OR_BACKGROUND"
+    # RC-95 (section A.76, user decision 2026-12-21): a crime or attack, a
+    # protest or deliberate vandalism, a suspicious or left-behind item.
+    SECURITY_OR_PUBLIC_ORDER_INCIDENT = "SECURITY_OR_PUBLIC_ORDER_INCIDENT"
     OTHER = "OTHER"
 
 
@@ -1323,6 +1326,7 @@ LOW_VALUE_OCCURRENCES = frozenset(
         ReportabilityOccurrence.AWARD_OR_RANKING,
         ReportabilityOccurrence.VISIT_INSPECTION_OR_STATEMENT,
         ReportabilityOccurrence.FEATURE_OR_BACKGROUND,
+        ReportabilityOccurrence.SECURITY_OR_PUBLIC_ORDER_INCIDENT,
     }
 )
 

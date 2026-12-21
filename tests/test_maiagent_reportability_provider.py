@@ -332,7 +332,7 @@ class ReportabilityCriteriaTests(unittest.TestCase):
         from src.weekly_report.maiagent_reportability_provider import PROMPT_VERSION, REPORTABILITY_INSTRUCTIONS
 
         instructions = " ".join(REPORTABILITY_INSTRUCTIONS)
-        self.assertEqual(PROMPT_VERSION, "reportability-principal-body-v12")
+        self.assertEqual(PROMPT_VERSION, "reportability-principal-body-v13")
         # RC-86: a whole-line or network-wide equipment inspection is a safety measure.
         self.assertIn("of a whole running line or of the whole network carried out by the operator or authority", instructions)
         self.assertIn("is SAFETY_MEASURE_OR_INVESTIGATION", instructions)
@@ -345,7 +345,11 @@ class ReportabilityCriteriaTests(unittest.TestCase):
         self.assertIn("Accepted value paths", instructions)
         self.assertIn("substantive technical research, testing, pilots or deployments", instructions)
         self.assertIn("procurement, demonstration or trial activity", instructions)
-        self.assertIn("An ordinary crime, assault, medical or personal incident", instructions)
+        # RC-10 text amended by RC-95 (user decision 2026-12-21): crimes, attacks,
+        # protests, vandalism and suspicious items left the ordinary-incident
+        # sentence and have their own rule.
+        self.assertIn("An ordinary medical or personal incident", instructions)
+        self.assertIn("A security or public-order incident is NOT_REPORTABLE whatever its injuries", instructions)
         self.assertIn("Relevance to Taipei alone never makes an event REPORTABLE", instructions)
         self.assertIn("No path requires novelty", instructions)
 

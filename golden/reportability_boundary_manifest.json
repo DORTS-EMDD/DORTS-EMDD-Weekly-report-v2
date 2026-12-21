@@ -1,0 +1,34 @@
+{
+  "golden_version": "reportability-boundary-v1",
+  "contract": "docs/ARCHITECTURE_CONTRACT.md section N, RC-95 (section A.76) security and public-order incidents",
+  "status": "EXTENSION",
+  "category_acceptance_population_excluded": true,
+  "note": "Reportability boundary extension (RC-95). Kept apart from the locked v2-category-lock manifest. Each case reaches Category INCIDENT; the expected Reportability outcome is the section N domain outcome of the case's own Evidence, applied by Python from the principal occurrence the helper names.",
+  "case_count": 3,
+  "cases": [
+    {
+      "case_id": "G135",
+      "file": "cases/g135_subway_station_hammer_assault.json",
+      "case_class": "subway_station_hammer_assault",
+      "origin_type": "SYNTHETIC_CONTRACT_CASE",
+      "category_family": "INCIDENT",
+      "reportability": "NOT_REPORTABLE"
+    },
+    {
+      "case_id": "G136",
+      "file": "cases/g136_light_rail_protest_vandalism_arson.json",
+      "case_class": "light_rail_protest_vandalism_arson",
+      "origin_type": "SYNTHETIC_CONTRACT_CASE",
+      "category_family": "INCIDENT",
+      "reportability": "NOT_REPORTABLE"
+    },
+    {
+      "case_id": "G137",
+      "file": "cases/g137_metro_left_luggage_alert.json",
+      "case_class": "metro_left_luggage_alert",
+      "origin_type": "SYNTHETIC_CONTRACT_CASE",
+      "category_family": "INCIDENT",
+      "reportability": "NOT_REPORTABLE"
+    }
+  ]
+}

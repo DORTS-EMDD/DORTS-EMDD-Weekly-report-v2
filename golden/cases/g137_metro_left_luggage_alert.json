@@ -1,0 +1,59 @@
+{
+  "case_id": "G137",
+  "name": "metro_left_luggage_alert",
+  "description": "Synthetic Reportability contract case (RC-95, from a 2026-12 report review: Warsaw metro line M1): a piece of luggage left at a station stops trains until it is checked and found harmless.",
+  "origin_type": "SYNTHETIC_CONTRACT_CASE",
+  "origin_reference": null,
+  "run_context": {
+    "report_type": "weekly",
+    "period_start": "2026-12-14",
+    "period_end": "2026-12-20",
+    "region_mode": "global"
+  },
+  "candidates": [
+    {
+      "candidate_id": "C1",
+      "title": "Unattended luggage halts metro line M1 service",
+      "url": "https://fixtures.invalid/g137-metro_left_luggage_alert-1",
+      "publisher": "Synthetic Contract Fixture",
+      "published_at": "2026-12-19T15:00:00Z",
+      "discovery_intent": "major_incident",
+      "search_snippet": "A piece of luggage left unattended at a metro station on line M1 interrupted train service on Friday afternoon.",
+      "source_content": "A piece of luggage left unattended at a metro station on line M1 interrupted train service on Friday afternoon. Police and bomb-disposal officers inspected the luggage, passengers were asked to leave the station, and trains skipped the station for about an hour. The luggage was found to be harmless and service returned to normal.",
+      "source_date_facts": [
+        {
+          "raw_date_value": "2026-12-19T15:00:00Z",
+          "date_kind": "ORIGINAL_PUBLICATION",
+          "principal_document_association": "C1",
+          "source_node_or_field_provenance": "source_content.publication_date",
+          "explicit_timezone_or_offset": "Z"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "evidence_state": "EVIDENCE_READY",
+    "scope": "IN_SCOPE",
+    "date_valid": true,
+    "event_identity_expectation": "NOT_EVALUATED",
+    "event_count_after_dedup": 1,
+    "category_state": "CATEGORY_ASSIGNED",
+    "primary_category_id": "INCIDENT",
+    "primary_category": "事故事件",
+    "subtype": "left_luggage_alert",
+    "e&m_taxonomy": "NOT_EVALUATED",
+    "reportability": "NOT_REPORTABLE",
+    "classification_reason": "PRINCIPAL_ACTION_INCIDENT",
+    "category_resolution_reason": "NONE",
+    "reportability_reason": "LOW_REPORTABILITY_VALUE",
+    "reportability_principal_occurrence": "SECURITY_OR_PUBLIC_ORDER_INCIDENT",
+    "reject_stage": "NONE",
+    "reject_reason": "NONE"
+  },
+  "contract_notes": [
+    "Category follows the supported principal action in substantive source content.",
+    "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
+    "RC-95 (section A.76, user decision 2026-12-21): a security or public-order incident (a crime or attack, a protest, deliberate vandalism or arson, a suspicious item or left-behind luggage) is NOT_REPORTABLE; the Category stays INCIDENT. Only an event the evidence itself attributes to a failure of the rail system's own equipment is judged under the incident path.",
+    "A suspicious or left-behind item is a security incident even with an evacuation and a bomb-disposal response; it is not an equipment failure."
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "case_id": "G138",
+  "name": "tram_route_reconstruction_tender_without_award",
+  "description": "Synthetic Category contract case (RC-95, from a 2026-12 report review: Warsaw, comprehensive reconstruction of a tram route): a tender for the reconstruction works is issued; nothing is awarded.",
+  "origin_type": "SYNTHETIC_CONTRACT_CASE",
+  "origin_reference": null,
+  "run_context": {
+    "report_type": "weekly",
+    "period_start": "2026-12-14",
+    "period_end": "2026-12-20",
+    "region_mode": "global"
+  },
+  "candidates": [
+    {
+      "candidate_id": "C1",
+      "title": "City invites bids to rebuild tram route",
+      "url": "https://fixtures.invalid/g138-tram_route_reconstruction_tender_without_award-1",
+      "publisher": "Synthetic Contract Fixture",
+      "published_at": "2026-12-14T10:00:00Z",
+      "discovery_intent": "procurement",
+      "search_snippet": "The city's road authority invited bids on Monday for the comprehensive reconstruction of a tram route, including the replacement of track, the overhead line, the stops and the road surface.",
+      "source_content": "The city's road authority invited bids on Monday for the comprehensive reconstruction of a tram route, including the replacement of track, the overhead line, the stops and the road surface. Offers are due in January and the contract has not been awarded. The works are expected to start next spring and to close the route to trams for about a year.",
+      "source_date_facts": [
+        {
+          "raw_date_value": "2026-12-14T10:00:00Z",
+          "date_kind": "ORIGINAL_PUBLICATION",
+          "principal_document_association": "C1",
+          "source_node_or_field_provenance": "source_content.publication_date",
+          "explicit_timezone_or_offset": "Z"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "evidence_state": "EVIDENCE_READY",
+    "scope": "IN_SCOPE",
+    "date_valid": true,
+    "event_identity_expectation": "NOT_EVALUATED",
+    "event_count_after_dedup": 1,
+    "category_state": "CATEGORY_UNRESOLVED",
+    "primary_category_id": null,
+    "primary_category": null,
+    "subtype": null,
+    "e&m_taxonomy": "NOT_EVALUATED",
+    "reportability": "NOT_EVALUATED",
+    "classification_reason": "CATEGORY_UNRESOLVED",
+    "category_resolution_reason": "NO_CATEGORY_DEFINING_ACTION",
+    "reject_stage": "NONE",
+    "reject_reason": "NONE"
+  },
+  "contract_notes": [
+    "Category follows the supported principal action in substantive source content.",
+    "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
+    "RC-95 (section A.76, user decision 2026-12-21): a tender for the construction or reconstruction works of a tram or rail route or track that has not been awarded is a project step (PROJECT_STEP); only an award (or another formal procurement of equipment, a system or a vehicle) is procurement."
+  ]
+}

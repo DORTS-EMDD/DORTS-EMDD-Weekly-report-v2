@@ -75,6 +75,9 @@ BOUNDARY_ACTIONS = {
     "G132": "TECHNOLOGY_TRIAL_OR_DEPLOYMENT",  # anti-collision trams in service (Krakow)
     "G133": "TECHNOLOGY_TRIAL_OR_DEPLOYMENT",  # smartphone game for equipment inspection (Tokyo Metro)
     "G134": "TECHNOLOGY_COOPERATION_AGREEMENT",  # agreement for a future demonstration (Daegu, Run 47775436248)
+    # RC-95 (section A.76, user decisions 2026-12-21). G135-G137 (security incidents) are in the Reportability boundary manifest.
+    "G138": "PROJECT_STEP",  # unawarded tender for tram route reconstruction works (Warsaw)
+    "G139": "INCIDENT_OR_FAILURE",  # ticket machines cannot take bank cards (Barcelona metro and FGC)
 }
 # RC-86: the amount and scope a PROCUREMENT_AUTHORIZATION case states (text of its first sentence).
 BOUNDARY_AUTHORIZATION_TERMS = {
@@ -106,7 +109,8 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         self.assertEqual(ids, ["G92", "G93", "G94", "G95", "G96", "G97", "G98", "G99", "G100", "G101", "G102", "G103", "G104", "G105", "G106", "G107", "G108", "G109",
                                "G110", "G111", "G112", "G113", "G114", "G115", "G116", "G117", "G118", "G119",
                                "G120", "G121", "G122", "G123", "G124", "G125", "G126",
-                               "G127", "G128", "G129", "G130", "G131", "G132", "G133", "G134"])
+                               "G127", "G128", "G129", "G130", "G131", "G132", "G133", "G134",
+                               "G138", "G139"])
         self.assertEqual(MANIFEST["case_count"], len(ids))
         self.assertTrue(MANIFEST["category_acceptance_population_excluded"])
         self.assertTrue(set(ids).isdisjoint(entry["case_id"] for entry in locked["cases"]))
@@ -145,7 +149,7 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
              ("G125", "OPERATIONAL_CHANGE"), ("G126", "INCIDENT"),
              ("G127", "OPERATIONAL_CHANGE"), ("G128", "OPERATIONAL_CHANGE"), ("G129", "OPERATIONAL_CHANGE"), ("G130", "OPERATIONAL_CHANGE"),
              ("G131", "TECHNICAL_DEVELOPMENT"), ("G132", "TECHNICAL_DEVELOPMENT"), ("G133", "TECHNICAL_DEVELOPMENT"),
-             ("G134", "OPERATIONAL_CHANGE")],
+             ("G134", "OPERATIONAL_CHANGE"), ("G139", "INCIDENT")],
         )
         for entry in assigned:
             fixture = json.loads((GOLDEN / entry["file"]).read_text(encoding="utf-8"))
@@ -192,7 +196,7 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         # the action definitions, and Python maps the action to the Category.
         from src.weekly_report.contracts import CategoryPrincipalAction
 
-        self.assertEqual(CATEGORY_SEMANTIC_PROMPT_VERSION, "category-principal-action-v18")
+        self.assertEqual(CATEGORY_SEMANTIC_PROMPT_VERSION, "category-principal-action-v19")
         guidance = "\n".join(classifier_module._CATEGORY_GUIDANCE)
         for action in CategoryPrincipalAction:
             self.assertIn(f"{action.value}:", guidance)
@@ -260,6 +264,12 @@ class CategoryBoundaryGoldenTests(unittest.TestCase):
         self.assertIn("A plan, intention or announcement to tender without such a formal decision is PROJECT_STEP", guidance)
         self.assertIn("It is null when the evidence does not state both the amount and the scope", guidance)
         self.assertIn("comprehensive inspection of the equipment or facilities of a whole running line or of the whole network", guidance)
+        # RC-95 (section A.76, user decisions 2026-12-21).
+        self.assertIn("A tender or bid invitation for the construction or reconstruction works of a tram or rail route, line or track", guidance)
+        self.assertIn("that has not been awarded is PROJECT_STEP too; an award of such works, and a tender or award for equipment, a system or vehicles, remain this action", guidance)
+        self.assertIn("A failure or malfunction of payment equipment (ticket machines, fare gates, validators or the payment or fare system)", guidance)
+        self.assertIn("is this action, not PAYMENT_SERVICE", guidance)
+        self.assertIn("It applies only when a payment method or service is added: a failure or malfunction of the payment equipment or system is INCIDENT_OR_FAILURE", guidance)
 
     def test_every_action_maps_to_exactly_one_outcome(self):
         from src.weekly_report.contracts import CategoryId, CategoryPrincipalAction, CategoryResolutionReason

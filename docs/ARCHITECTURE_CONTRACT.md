@@ -5002,6 +5002,96 @@ CATEGORY_PROMPT_VERSION = category-principal-action-v18; CATEGORY_SCHEMA_VERSION
 SELECTION_AUDIT_VERSION = selection-audit-v7 (RC-94)
 ```
 
+### A.76 RC-95 Security incidents, unawarded route-works tenders, payment equipment failures, Writer translation rules (2026-12-21, user decisions)
+
+* **Security and public-order incidents are not reportable (user decision;
+  amends RC-10 in section N).** A crime or an attack on people (assault,
+  stabbing, shooting, a person attacked with a tool such as a hammer), a
+  protest, deliberate vandalism, graffiti or arson, and a suspicious package,
+  suspicious item or left-behind luggage are `NOT_REPORTABLE`, whatever the
+  injuries, damage, service suspension, evacuation, police or bomb-disposal
+  response or rail safety measure. The only exception is an event whose cause or
+  service effect the Evidence itself states to be a failure of the rail system's
+  own equipment (signal, train control, power, door, vehicle); it is judged as
+  `INCIDENT_OR_FAILURE` under the incident path, and the cause must be stated,
+  never inferred.
+  * Mechanism: the existing RC-27 principal-occurrence list gains
+    `SECURITY_OR_PUBLIC_ORDER_INCIDENT`, a Python low-value class like
+    `AWARD_OR_RANKING`: Reportability maps it to `NOT_REPORTABLE`
+    (`LOW_REPORTABILITY_VALUE`) whatever state the helper proposes and records
+    the class in the provenance rationale. The helper names the occurrence;
+    when the Evidence states an equipment failure it names
+    `INCIDENT_OR_FAILURE` instead. Category is unchanged: these events stay
+    `INCIDENT`; Reportability alone decides.
+  * The RC-10 sentence "an ordinary crime, assault, medical or personal incident
+    ... unless the source reports a rail safety measure" no longer covers
+    crimes: it applies to medical or personal incidents only; a safety measure
+    does not rescue a security incident.
+  * Reportability prompt `reportability-principal-body-v13`, schema
+    `reportability-semantic-proposal-v4` (the occurrence enum).
+  * Golden (`golden/reportability_boundary_manifest.json`, synthetic cases):
+    G135 a man hit with a hammer on a Manhattan subway platform, G136
+    protesters vandalise a light-rail stop and set a tram on fire (Jerusalem),
+    G137 left-behind luggage halts Warsaw metro line M1: Category `INCIDENT`,
+    Reportability `NOT_REPORTABLE`.
+* **A tender for route or track reconstruction works that has not been awarded
+  is a project step (user decision).** For the construction or reconstruction
+  works of a tram or rail route, line or track (track, overhead line, stops,
+  road works), a tender or bid invitation without an award is `PROJECT_STEP`
+  (`CATEGORY_UNRESOLVED`, `NO_CATEGORY_DEFINING_ACTION`); the award of such
+  works, and a tender or award for equipment, a system or vehicles, stay
+  `FORMAL_PROCUREMENT_ACTION` (`PROCUREMENT`). Golden G138 (Warsaw Grochowska
+  tram route reconstruction tender).
+* **A payment equipment failure is an incident, not operations (user decision;
+  narrows RC-91).** `PAYMENT_SERVICE` applies only when a new payment method or
+  payment service is added. A failure or malfunction of ticket machines, fare
+  gates, validators or the payment or fare system (for example ticket machines
+  that cannot accept bank cards) is `INCIDENT_OR_FAILURE` (`INCIDENT`). Golden
+  G139 (Barcelona metro and FGC ticket machines, bank card payment); G127
+  (a new payment app) is unchanged.
+  * Category prompt `category-principal-action-v19`; the schema, the closed
+    action list, `PRINCIPAL_ACTION_CATEGORY` and the Classifier are unchanged
+    (G138 and G139 are in `golden/category_boundary_manifest.json`, 45 cases).
+* **Writer translation rules (user decisions; prompt
+  `formal-report-writer-v13`; Writer instructions only, the Validator and its
+  deterministic checks are unchanged).**
+  * Korean station names: the station's official Traditional Chinese name when
+    it is known with certainty; otherwise the Korean name immediately followed by
+    its Revised Romanization in full-width parentheses and then 站 (for example
+    `굽은다리（Gubeundari）站`), never a Chinese transliteration of the Writer's
+    own making. Directly after Chinese characters the Korean name is set off
+    with 「」 (`位於「굽은다리」（Gubeundari）站`), because the RC-20 fused-script check
+    rejects Korean letters written against Chinese characters.
+  * Foreign-currency amounts are written in Chinese units: the magnitude word is
+    converted with the exact factors of RC-29 (billion = 十億, million = 百萬,
+    ...), for example `US$1.75 billion` becomes `17.5億美元`. **RC-29 is kept
+    (user decision 2026-12-21):** a currency is named only as specifically as the
+    Evidence names it, so `$1.75 billion` becomes `$17.5億`, never 美元. The
+    Validator's grounding check is unchanged.
+  * Spacing (the repo convention: Chinese text and Latin-letter words, acronyms
+    and codes are separated by one half-width space, as in the report templates
+    「請參閱附件 PDF」 and 「本期連結均已通過 Google Safe Browsing 安全檢查」; a plain number is
+    written directly against its Chinese unit, as in `10月11日`, `25,474人次`,
+    `17.5億美元`; no space beside full-width punctuation, 「」 or （）).
+    Not enforced by Python: it is a Writer instruction, and no Validator check or
+    post-processing rewrites the Writer's text.
+* **Not Live-verified.** The Golden and unit tests lock the Python handling
+  given scripted helper and Writer replies (the same limit as the Category
+  boundary Golden); the model's compliance with the new prompt text needs a
+  controlled run.
+* **Amended clauses.** Section N RC-10 incident sentence; RC-91 `PAYMENT_SERVICE`
+  scope (A.72); RC-29 examples (A.23, rule unchanged).
+
+```text
+REPORTABILITY_PROMPT_VERSION = reportability-principal-body-v13; REPORTABILITY_SCHEMA_VERSION = reportability-semantic-proposal-v4 (RC-95)
+REPORTABILITY_LOW_VALUE_OCCURRENCES = AWARD_OR_RANKING, VISIT_INSPECTION_OR_STATEMENT, FEATURE_OR_BACKGROUND, SECURITY_OR_PUBLIC_ORDER_INCIDENT (RC-95)
+SECURITY_INCIDENT_REPORTABLE_ONLY_WITH = EVIDENCE-STATED RAIL EQUIPMENT FAILURE AS CAUSE (RC-95, user decision)
+CATEGORY_PROMPT_VERSION = category-principal-action-v19 (RC-95; schema category-proposal-v11 unchanged)
+UNAWARDED_ROUTE_WORKS_TENDER = PROJECT_STEP (RC-95); PAYMENT_EQUIPMENT_FAILURE = INCIDENT_OR_FAILURE (RC-95)
+WRITER_PROMPT_VERSION = formal-report-writer-v13 (RC-95); RC-29 CURRENCY RULE = UNCHANGED (user decision 2026-12-21)
+GOLDEN = G135-G137 (reportability_boundary_manifest.json), G138-G139 (category_boundary_manifest.json)
+```
+
 ### Shared production workflow
 
 正式 application composition 的唯一 owner 為 `ReportApplication`，其唯一正式
@@ -7350,6 +7440,12 @@ only rail consequence is a brief local service adjustment, is
 `NOT_REPORTABLE` unless the evidence reports a rail safety measure, rail
 safety investigation or lasting operational change. Opening or construction
 of a line, extension or station is a concrete service or engineering change.
+RC-95 (2026-12-21, user decision; section A.76): a security or public-order
+incident (a crime or attack, a protest, deliberate vandalism or arson, a
+suspicious item or left-behind luggage) is `NOT_REPORTABLE` even with a rail
+safety measure, unless the Evidence states a failure of the rail system's own
+equipment as its cause; the sentence above on ordinary crime and assault no
+longer applies to crimes.
 These accepted value paths are part of the `reportability_semantic_proposal`
 instructions (prompt `reportability-principal-body-v2`); before RC-10 the
 helper received no selection criteria.

@@ -246,7 +246,7 @@ class EmSystemContractTests(TestCase):
         return Classifier(lambda request: reply).classify(_group((record,)), (record,))
 
     def test_one_call_carries_the_field_and_the_versions_moved(self):
-        self.assertEqual(CATEGORY_SEMANTIC_PROMPT_VERSION, "category-principal-action-v18")
+        self.assertEqual(CATEGORY_SEMANTIC_PROMPT_VERSION, "category-principal-action-v19")
         self.assertEqual(CATEGORY_SEMANTIC_SCHEMA_VERSION, "category-proposal-v11")
         self.assertIn("em_system", _CATEGORY_RESPONSE_SCHEMA["required"])
         enum = _CATEGORY_RESPONSE_SCHEMA["properties"]["em_system"]["anyOf"][0]["enum"]

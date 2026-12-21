@@ -1,0 +1,59 @@
+{
+  "case_id": "G136",
+  "name": "light_rail_protest_vandalism_arson",
+  "description": "Synthetic Reportability contract case (RC-95, from a 2026-12 report review: a Jerusalem light-rail line): protesters damage a station and set a tram on fire; service is suspended.",
+  "origin_type": "SYNTHETIC_CONTRACT_CASE",
+  "origin_reference": null,
+  "run_context": {
+    "report_type": "weekly",
+    "period_start": "2026-12-14",
+    "period_end": "2026-12-20",
+    "region_mode": "global"
+  },
+  "candidates": [
+    {
+      "candidate_id": "C1",
+      "title": "Protesters vandalise light-rail stop and set tram on fire",
+      "url": "https://fixtures.invalid/g136-light_rail_protest_vandalism_arson-1",
+      "publisher": "Synthetic Contract Fixture",
+      "published_at": "2026-12-18T07:00:00Z",
+      "discovery_intent": "major_incident",
+      "search_snippet": "Protesters damaged ticket machines and a shelter at a light-rail stop and set fire to a tram car on Thursday night, the operator said.",
+      "source_content": "Protesters damaged ticket machines and a shelter at a light-rail stop and set fire to a tram car on Thursday night, the operator said. The fire was put out by firefighters, the tram was taken out of service and trains on the section were suspended for several hours. Police arrested several people. The operator said it would assess the damage before restoring the section.",
+      "source_date_facts": [
+        {
+          "raw_date_value": "2026-12-18T07:00:00Z",
+          "date_kind": "ORIGINAL_PUBLICATION",
+          "principal_document_association": "C1",
+          "source_node_or_field_provenance": "source_content.publication_date",
+          "explicit_timezone_or_offset": "Z"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "evidence_state": "EVIDENCE_READY",
+    "scope": "IN_SCOPE",
+    "date_valid": true,
+    "event_identity_expectation": "NOT_EVALUATED",
+    "event_count_after_dedup": 1,
+    "category_state": "CATEGORY_ASSIGNED",
+    "primary_category_id": "INCIDENT",
+    "primary_category": "事故事件",
+    "subtype": "protest_vandalism_arson",
+    "e&m_taxonomy": "NOT_EVALUATED",
+    "reportability": "NOT_REPORTABLE",
+    "classification_reason": "PRINCIPAL_ACTION_INCIDENT",
+    "category_resolution_reason": "NONE",
+    "reportability_reason": "LOW_REPORTABILITY_VALUE",
+    "reportability_principal_occurrence": "SECURITY_OR_PUBLIC_ORDER_INCIDENT",
+    "reject_stage": "NONE",
+    "reject_reason": "NONE"
+  },
+  "contract_notes": [
+    "Category follows the supported principal action in substantive source content.",
+    "Search intent, source title, technical novelty, taxonomy, and Reportability are not Category authorities.",
+    "RC-95 (section A.76, user decision 2026-12-21): a security or public-order incident (a crime or attack, a protest, deliberate vandalism or arson, a suspicious item or left-behind luggage) is NOT_REPORTABLE; the Category stays INCIDENT. Only an event the evidence itself attributes to a failure of the rail system's own equipment is judged under the incident path.",
+    "Deliberate vandalism and arson during a protest is a public-order incident even with fire damage and a long suspension; the evidence states no equipment failure as the cause."
+  ]
+}
