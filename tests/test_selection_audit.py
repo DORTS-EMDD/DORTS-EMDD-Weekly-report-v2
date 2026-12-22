@@ -104,7 +104,7 @@ def test_the_cli_writes_the_audit_beside_the_report(tmp_path):
     app, _ = _full_app()
     result = ProductionRunner(app).run(period_start="2026-09-12", period_end="2026-09-18")
     with patch("weekly_report.pdf_renderer.render_report_pdf", return_value=b"%PDF-stub"):
-        assert main._write_outputs(tmp_path, result)
+        assert main._write_outputs(tmp_path, result) == ()
     audit = json.loads((tmp_path / "selection_audit.json").read_text(encoding="utf-8"))
     assert audit["report_id"] == result.final_report.report_id
     # Section S (F4): the Developer Debug and Engineering Summary files sit beside it.

@@ -729,7 +729,8 @@ left the CLI exit code green.
   the reporting-period-plus-recipient key is present. It records both keys,
   hashed (no recipient address is stored), only after a successful send. A
   malformed record stops a live composition as a configuration failure.
-* **Exit code.** A `FAILED` delivery makes the CLI exit non-zero.
+* **Exit code.** A `FAILED` delivery makes the CLI exit non-zero. (Local output
+  failures and exceptions: section A.77.)
 * **Automation (GitHub Actions).** A weekly schedule (Mondays 01:00 UTC, the
   preceding Monday-Sunday; amended by section A.40 to Mondays 06:30
   Asia/Taipei and the Asia/Taipei week, and on 2026-12-07 by section A.72 to
@@ -3500,7 +3501,8 @@ EVIDENCE_STRUCTURAL_REVISION = RC-71
 ### A.53 RC-72 Google News health gate rule and recall-test workflow (2026-11-19, user decision)
 
 Domain Rule (user decision 2026-11-19). The Google News RSS health check runs
-the six probes of the weekly plan (`HEALTH_PROBE_ORDINALS`, unchanged):
+six probes of the Search plan (since RC-96, section A.77, of the plan of the
+period being reported):
 
 * PASS requires at least four successful probes **and** every failed probe
   failing with the Search technical failure class `RATE_LIMIT` (HTTP 429). A
@@ -3559,6 +3561,7 @@ group. The jobs that touch neither (`offline-regression`, `recall-plan`,
 `source-probe`, `delivery-check`) no longer queue behind a long recall test.
 Production and recall-test jobs still never overlap. No Domain rule, secret or
 input changes; `tests/test_workflow_concurrency_rc73.py` locks the placement.
+RC-96 (section A.77) renames the group and keeps every waiting job (`queue: max`).
 
 ### A.55 RC-74 Named-month source dates; trade-press site list (2026-11-19, user decision)
 
@@ -4699,7 +4702,7 @@ of v4 (#30, #32, #50, #53) were found only by the major-incident intent.
 SEARCH_CONFIGURATION_VERSION = search-discovery-v15 as amended by RC-90 (599 weekly requests)
 SEARCH_PLANNED_INTENTS = technology, major_incident, procurement (+ monitored_standards in the monthly check); operations not planned (RC-90, user decision)
 SEARCH_QUERY_PACKING = characters (155, every term) for technology and procurement; words (30) for major_incident (RC-90)
-HEALTH_PROBE_ORDINALS = (1, 10, 299, 304, 592, 599) (RC-90)
+HEALTH_PROBE_ORDINALS = (1, 10, 299, 304, 592, 599) (RC-90; derived from the plan since RC-96)
 CANDIDATE_STAGE_WORKERS = 3 for Evidence and Scope, results in candidate order (RC-90, user decision; 2 if the worker check is over a limit)
 WORKER_CHECK = per 100 candidates vs 45641734970: HTTP 429 > 1.0, HTTP 403 > 11, MaiAgent failed after retry > 0.5, Evidence gaps > 3.7, Scope gaps > 6.7 (link resolution listed, not judged)
 PUBLISHER_FETCH = at most one request per site (host without www./m./mobile./amp.) in flight, other sites parallel (RC-90, user decision 2026-11-30)
@@ -4879,7 +4882,8 @@ AGREED_FUTURE_DEMONSTRATION = TECHNOLOGY_COOPERATION_AGREEMENT = OPERATIONAL_CHA
   nothing is cached or kept between runs. A verdict is used only within 30
   minutes of its query (`LinkSafetyService.fresh`); an older one is
   `UNCHECKED` (`STALE`). When the check is `CHECKED`, the PDF and the email end
-  with the line 「本期連結均已通過 Google Safe Browsing 安全檢查。」;
+  with the line 「本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。」
+  (wording restored by RC-96, section A.77);
   when it is `UNCHECKED` the line is omitted, because the links were not
   checked. The Markdown artifact and the report content are unchanged.
 * **Run summary.** `link_safety=CHECKED checked=N flagged=M`, or
@@ -5070,7 +5074,7 @@ SELECTION_AUDIT_VERSION = selection-audit-v7 (RC-94)
     Validator's grounding check is unchanged.
   * Spacing (the repo convention: Chinese text and Latin-letter words, acronyms
     and codes are separated by one half-width space, as in the report templates
-    「請參閱附件 PDF」 and 「本期連結均已通過 Google Safe Browsing 安全檢查」; a plain number is
+    「請參閱附件 PDF」 and 「本期連結已經 Google Safe Browsing 檢查」; a plain number is
     written directly against its Chinese unit, as in `10月11日`, `25,474人次`,
     `17.5億美元`; no space beside full-width punctuation, 「」 or （）).
     Not enforced by Python: it is a Writer instruction, and no Validator check or
@@ -5090,6 +5094,78 @@ CATEGORY_PROMPT_VERSION = category-principal-action-v19 (RC-95; schema category-
 UNAWARDED_ROUTE_WORKS_TENDER = PROJECT_STEP (RC-95); PAYMENT_EQUIPMENT_FAILURE = INCIDENT_OR_FAILURE (RC-95)
 WRITER_PROMPT_VERSION = formal-report-writer-v13 (RC-95); RC-29 CURRENCY RULE = UNCHANGED (user decision 2026-12-21)
 GOLDEN = G135-G137 (reportability_boundary_manifest.json), G138-G139 (category_boundary_manifest.json)
+```
+
+### A.77 RC-96 External review fixes: main-only email, queueing, plan-derived health probes, one PDF, honest outcomes (2026-12-22, user decisions)
+
+No Domain rule, prompt, schema, Golden case or owner changes.
+
+* **Safe Browsing footer.** `LINK_SAFETY_FOOTER` is the user's wording of
+  2026-12-15: 「本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。」
+  It still appears only when the check is `CHECKED`.
+* **Formal email only from main.** In the `production` job `LIVE_EMAIL_SEND` can
+  be `1` only when `github.ref == 'refs/heads/main'`. A dispatch from any other
+  ref with `send_email=true` fails in the job's first step with the reason,
+  before anything is produced; with `send_email=false` it runs as before.
+  `delivery_check` l3 (one message to the sending account, never a report) is
+  unchanged.
+* **A waiting report is never cancelled by a later job (amends A.54).** RC-73
+  keeps `production` and `recall-test` in one group so that they never call
+  Google News and MaiAgent at the same time (rate limiting, and the RC-72 and
+  RC-83 gates that follow from it); duplicate email is prevented by RC-55, not
+  by the group. By GitHub's default one job may wait per group and a newer one
+  cancels it, so a dispatch could cancel a waiting scheduled report. Both jobs
+  now declare `queue: max` (up to 100 jobs wait, in the order they began to
+  wait; requires `cancel-in-progress: false`). The group is renamed
+  `weekly-report-google-news`, so a job started from an older commit, whose
+  workflow lacks the key, cannot cancel a waiting one. A separate group for the
+  schedule was rejected: it would let the report overlap a recall test.
+  Residual: the report is not cancelled but may wait for the job in progress
+  (between recall periods it takes its turn).
+* **Health probes come from the plan of the period being reported (amends A.53
+  and A.71).** The fixed ordinals and the undated weekly plan are replaced: the
+  health check builds the plan with `plan_for_period`, the function
+  ReportApplication also uses (dates and the RC-59 monthly lane included), and
+  `health_probe_ordinals` takes positions 1, 10, N/2, N/2+5, N-7 and N among its
+  N Google News requests. Official catalogue requests are never probed as Google
+  News. Weekly 599 requests: (1, 10, 299, 304, 592, 599), as before; monthly
+  699 requests (689 to Google News): (1, 10, 344, 349, 692, 699). Before this
+  the monthly week did not fail and did probe the last market, because the check
+  always built the 599-request plan; what it never probed was the monthly lane.
+  The workflow passes the job's period and region mode. The RC-72 rule is unchanged.
+* **One PDF.** `pdf_renderer.report_pdf` renders an artifact once and returns the
+  same bytes to the email sender and to the output files, so the saved PDF is
+  the one that was sent.
+* **Outcomes after the handoff.** A.39 already says an error after the final 250
+  is only a diagnostic, and section S that observation never decides. Therefore,
+  once Delivery answered `SENT` or `DUPLICATE`, a local file that cannot be
+  written makes the run `SUCCESS_WITH_TECHNICAL_GAPS` (exit 2: produced and
+  delivered, with a disclosed gap, the run-level form RC-93 uses), with
+  `output_failures=<file>:<ExceptionType>`. The same applies when a finished
+  run's observations cannot be projected (`failure_stage=observation`). Each
+  output file is written on its own; a digest or debug file that fails is only
+  reported (section S). Without a handoff the files are the only
+  product, so a failed file still exits 1; `delivery=FAILED` still exits 1.
+  Delivery's own fail-closed result for an unrecorded outcome (A.39) is unchanged.
+* **Failure classes.** `CONFIGURATION_FAILURE` means a configuration problem: a
+  typed configuration failure at any point, or an invalid or missing value while
+  the period and the pipeline are composed (`ValueError`, `TypeError`,
+  `LookupError`, `OSError`). Every other exception is `APPLICATION_FAILURE`.
+  Both write `run_summary.txt` through the normal output path and exit 1; only
+  the exception type is shown.
+* **Documents.** `docs/維運手冊.md` is the only deployment and operations guide;
+  `docs/DEPLOYMENT.md` only points to it.
+
+Tests: `tests/test_external_review_rc96.py`, `tests/test_workflow_concurrency_rc73.py`.
+
+```text
+LINK_SAFETY_FOOTER_TEXT = 本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。 (RC-96)
+FORMAL_EMAIL_REF = refs/heads/main ONLY (RC-96)
+WORKFLOW_CONCURRENCY = weekly-report-google-news, production + recall-test, queue max, never cancel (RC-96)
+HEALTH_PROBES = positions 1, 10, N/2, N/2+5, N-7, N of the period's own Google News requests (RC-96)
+REPORT_PDF = rendered once per artifact; saved bytes = attached bytes (RC-96)
+OUTPUT_FAILURE_AFTER_HANDOFF = SUCCESS_WITH_TECHNICAL_GAPS (exit 2); WITHOUT HANDOFF = exit 1 (RC-96)
+OPERATIONS_GUIDE = docs/維運手冊.md (RC-96)
 ```
 
 ### Shared production workflow

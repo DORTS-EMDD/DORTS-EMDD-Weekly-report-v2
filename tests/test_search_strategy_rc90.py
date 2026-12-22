@@ -30,7 +30,7 @@ from src.weekly_report.contracts import (
     SemanticProviderTechnicalFailure,
 )
 from src.weekly_report.google_news_links import LINK_RESOLUTION_MIN_INTERVAL_SECONDS, GoogleNewsLinkResolver
-from src.weekly_report.production_runner import HEALTH_PROBE_ORDINALS
+from src.weekly_report.production_runner import health_probe_ordinals
 from src.weekly_report.region_registry import RegionRegistry
 from src.weekly_report.report_application import CANDIDATE_STAGE_WORKERS, _in_candidate_order
 from src.weekly_report.search_executor import SearchExecutor
@@ -75,7 +75,7 @@ def test_the_weekly_plan_per_intent_and_family():
         ("major_incident", "urban_rail_or_groups_compact"): 60,
     }
     assert len(PLAN.items) == 599
-    assert HEALTH_PROBE_ORDINALS == (1, 10, 299, 304, 592, 599)
+    assert health_probe_ordinals(PLAN) == (1, 10, 299, 304, 592, 599)
 
 
 def test_operations_is_planned_by_no_family_but_keeps_its_vocabulary():

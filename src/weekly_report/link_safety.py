@@ -54,7 +54,7 @@ MAX_RESULT_AGE_SECONDS = 30 * 60
 CLIENT_ID = "weekly-report-link-check"
 CLIENT_VERSION = "1"
 
-LINK_SAFETY_FOOTER = "本期連結均已通過 Google Safe Browsing 安全檢查。"
+LINK_SAFETY_FOOTER = "本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。"
 
 
 class LinkSafetyStatus(StrEnum):

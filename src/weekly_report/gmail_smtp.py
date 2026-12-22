@@ -20,7 +20,7 @@ from typing import Final
 
 from .delivery import DeliveryFailure, DeliveryFailurePhase, SendOutcome, failure_signature
 from .link_safety import LINK_SAFETY_FOOTER
-from .pdf_renderer import pdf_filename, render_report_pdf
+from .pdf_renderer import pdf_filename, report_pdf
 from .report_options import EmailOperationsMode, report_options
 from .report_service import OPERATIONS_SECTION_TITLE, FinalReportArtifact
 
@@ -285,7 +285,7 @@ class GmailSmtpSender:
         if not isinstance(artifact, FinalReportArtifact):
             raise TypeError("Gmail SMTP requires FinalReportArtifact")
         try:
-            pdf = render_report_pdf(artifact)
+            pdf = report_pdf(artifact)
             messages = {address: self._message(artifact, address, pdf) for address in addresses}
         except Exception as exc:
             raise GmailSmtpError(

@@ -117,7 +117,7 @@ class GmailSmtpTests(TestCase):
     def test_a_report_that_cannot_be_rendered_is_not_sent(self):
         sender = GmailSmtpSender(GmailSmtpConfig("sender@example.com", "app-secret"))
         with (
-            patch("src.weekly_report.gmail_smtp.render_report_pdf", side_effect=RuntimeError("no font")),
+            patch("src.weekly_report.pdf_renderer.render_report_pdf", side_effect=RuntimeError("no font")),
             patch("src.weekly_report.gmail_smtp.smtplib.SMTP_SSL", _FakeSmtp),
         ):
             before = len(_FakeSmtp.instances)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 import hashlib
 import json
 from typing import Iterable
@@ -20,8 +21,30 @@ from .contracts import (
     SearchPlanItem,
     SearchProviderId,
 )
-from .monitored_standards import monitored_standards
+from .monitored_standards import monitored_check_month, monitored_standards
 from .region_registry import RegionRegistry
+
+
+def plan_for_period(
+    planner: "SearchPlanner",
+    mode: RegionMode | str,
+    period_start: date,
+    period_end: date,
+    intents: Iterable[DiscoveryIntent | str] | None = None,
+) -> SearchPlan:
+    """The Search plan one report of this period executes.
+
+    RC-59: the period alone decides whether the plan carries the monthly
+    monitored-standards check. Shared by the report and the health check
+    (RC-96), so the probes come from the plan the run is about to execute.
+    """
+
+    return planner.plan(
+        mode,
+        intents=intents,
+        window=SearchWindow(period_start, period_end),
+        monitored_check=monitored_check_month(period_start, period_end),
+    )
 
 
 def _stable_digest(value: object) -> str:

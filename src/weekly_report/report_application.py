@@ -36,7 +36,6 @@ from .contracts import (
     SearchObservation,
     SearchPlan,
     SearchTerminalStatus,
-    SearchWindow,
     ScopeResult,
     ScopeState,
     SemanticProviderTechnicalFailure,
@@ -47,7 +46,7 @@ from .evidence_service import EvidenceService
 from .event_identity import EventIdentity
 from .region_registry import RegionRegistry
 from .search_executor import SearchExecutor
-from .search_planner import SearchPlanner
+from .search_planner import SearchPlanner, plan_for_period
 from .monitored_standards import monitored_check_month
 from .scope_classifier import ScopeClassifier
 from .temporal_rule import TemporalRule
@@ -816,9 +815,7 @@ class ReportApplication:
         # carries the monthly monitored-standards check, and for which month.
         monitored_check = monitored_check_month(window_start, window_end)
         with observe_stage("Search") as observation:
-            plan = self._planner.plan(
-                mode, intents=intents, window=SearchWindow(window_start, window_end), monitored_check=monitored_check
-            )
+            plan = plan_for_period(self._planner, mode, window_start, window_end, intents)
             observation.input_count = len(plan.items)
             execution = self._executor.execute(plan)
             observation.observe(execution, final=True)

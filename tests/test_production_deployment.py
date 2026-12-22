@@ -35,7 +35,7 @@ from src.weekly_report.google_news_rss_provider import (  # noqa: E402
 )
 from src.weekly_report.production_runner import (  # noqa: E402
     GoogleNewsHealthCheck,
-    HEALTH_PROBE_ORDINALS,
+    health_probe_ordinals,
     ProductionRunStatus,
     ProductionRunner,
     _SearchFailureDiagnosticCollector,
@@ -43,7 +43,7 @@ from src.weekly_report.production_runner import (  # noqa: E402
 from src.weekly_report.report_application import SearchRuntimeAcceptance  # noqa: E402
 from src.weekly_report.region_registry import RegionRegistry  # noqa: E402
 from src.weekly_report.report_service import FinalReportArtifact  # noqa: E402
-from src.weekly_report.search_planner import SearchPlanner  # noqa: E402
+from src.weekly_report.search_planner import SearchPlanner, plan_for_period  # noqa: E402
 
 
 def _application_result(*, technical: bool = False, artifact=None, acceptance=None):
@@ -454,10 +454,15 @@ class GoogleNewsHealthCheckTests(unittest.TestCase):
             )
 
         registry = RegionRegistry.from_file()
-        expected = SearchPlanner(registry).plan(RegionMode.SELECTED)
-        result = GoogleNewsHealthCheck(registry, GoogleNewsRssProvider(transport)).run()
+        # RC-96: the plan of the period being reported (an ordinary, non-monthly week).
+        week = (date(2026, 12, 14), date(2026, 12, 20))
+        expected = plan_for_period(SearchPlanner(registry), RegionMode.SELECTED, *week)
+        result = GoogleNewsHealthCheck(
+            registry, GoogleNewsRssProvider(transport), period_start=week[0], period_end=week[1]
+        ).run()
         self.assertEqual(result.plan_item_count, len(expected.items))
-        self.assertEqual(result.probe_ordinals, HEALTH_PROBE_ORDINALS)
+        self.assertEqual(result.probe_ordinals, health_probe_ordinals(expected))
+        self.assertEqual(result.probe_ordinals, (1, 10, 299, 304, 592, 599))
         self.assertEqual(result.success_count, 6)
         self.assertEqual(result.status, "PASS")
         self.assertEqual(len(calls), 6)
@@ -571,7 +576,7 @@ class ShellIntegrationTests(unittest.TestCase):
         self.assertIn('cron: "17 1 * * 1"\n      timezone: "Asia/Taipei"', workflow)
         self.assertIn("vars.WEEKLY_REPORT_SCHEDULE == 'enabled'", production)
         self.assertIn(
-            "LIVE_EMAIL_SEND: ${{ ((github.event_name == 'workflow_dispatch' && inputs.send_email == true) || "
+            "LIVE_EMAIL_SEND: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.send_email == true) || "
             "(github.event_name == 'schedule' && vars.LIVE_EMAIL_SEND == '1')) && '1' || '0' }}",
             production,
         )

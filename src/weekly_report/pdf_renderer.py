@@ -157,8 +157,28 @@ def render_report_pdf(artifact: FinalReportArtifact) -> bytes:
     return data
 
 
+_last_rendered: tuple[FinalReportArtifact, bytes] | None = None
+
+
+def report_pdf(artifact: FinalReportArtifact) -> bytes:
+    """The one PDF of this artifact: rendered once, the same bytes for every reader.
+
+    RC-96: the email attachment and the saved file both come from here, so the
+    archived PDF is the one that was sent. Only the latest artifact is kept,
+    matched by identity; a failed rendering is not kept.
+    """
+
+    global _last_rendered
+    held = _last_rendered
+    if held is not None and held[0] is artifact:
+        return held[1]
+    data = render_report_pdf(artifact)
+    _last_rendered = (artifact, data)
+    return data
+
+
 def pdf_filename(artifact: FinalReportArtifact) -> str:
     return f"{artifact.report_id}.pdf"
 
 
-__all__ = ["PDF_RENDERER_VERSION", "PdfFontUnavailable", "pdf_filename", "render_report_pdf"]
+__all__ = ["PDF_RENDERER_VERSION", "PdfFontUnavailable", "pdf_filename", "render_report_pdf", "report_pdf"]

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 import sys
 import time
@@ -51,8 +52,21 @@ def _print_attempt(number: int, result) -> None:
     )
 
 
-def main() -> int:
-    check = GoogleNewsHealthCheck(RegionRegistry.from_file(), GoogleNewsRssProvider(diagnostic_sink=_record))
+def main(argv: list[str] | None = None) -> int:
+    # RC-96: the probes come from the plan of the period this job will report.
+    # An empty value means the default (selected mode, the last complete week).
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--period-start", default="")
+    parser.add_argument("--period-end", default="")
+    parser.add_argument("--region-mode", default="")
+    args = parser.parse_args(argv)
+    check = GoogleNewsHealthCheck(
+        RegionRegistry.from_file(),
+        GoogleNewsRssProvider(diagnostic_sink=_record),
+        region_mode=args.region_mode or "selected",
+        period_start=args.period_start,
+        period_end=args.period_end,
+    )
 
     def wait(seconds: float) -> None:
         print(

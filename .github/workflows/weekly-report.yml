@@ -35,7 +35,7 @@ on:
         default: false
         type: boolean
       send_email:
-        description: "Email the formal report (PDF attached) to DEFAULT_RECIPIENTS"
+        description: "Email the formal report (PDF attached) to DEFAULT_RECIPIENTS; main branch only"
         required: true
         default: false
         type: boolean
@@ -89,6 +89,11 @@ permissions:
 # touch Google News or MaiAgent (source-probe, delivery-check, the offline gate,
 # the recall plan) do not queue behind a long recall test. RC-55: the delivery
 # ledger (a private repository written by compare-and-swap) does not rely on this.
+# RC-96: "queue: max" on both jobs. Without it GitHub keeps one waiting job per
+# group and cancels it when another arrives, so a manual run could silently
+# cancel the scheduled report. It lets up to 100 jobs wait in arrival order and
+# requires cancel-in-progress false. The group was renamed so that a job started
+# from an older commit (without the key) cannot cancel a waiting one.
 
 jobs:
   offline-regression:
@@ -109,12 +114,18 @@ jobs:
 
   production:
     concurrency:
-      group: weekly-report-production
+      group: weekly-report-google-news
       cancel-in-progress: false
+      queue: max
     needs: offline-regression
     if: ${{ (github.event_name == 'workflow_dispatch' && inputs.run_production == true) || (github.event_name == 'schedule' && vars.WEEKLY_REPORT_SCHEDULE == 'enabled') }}
     runs-on: ubuntu-latest
     steps:
+      - name: Formal email is sent from main only (RC-96)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.send_email == true && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "::error title=send_email refused::send_email=true is allowed only on the main branch; this run is on $GITHUB_REF. Nothing was produced or sent. Run it from main, or set send_email to false."
+          exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -124,7 +135,11 @@ jobs:
       - name: Install the embedded PDF font
         run: sudo apt-get update && sudo apt-get install -y fonts-wqy-zenhei
       - name: Google News RSS six-probe health check
-        run: python -m scripts.google_news_health_check
+        run: python -m scripts.google_news_health_check --region-mode "$REGION_MODE" --period-start "$PERIOD_START" --period-end "$PERIOD_END"
+        env:
+          PERIOD_START: ${{ inputs.period_start }}
+          PERIOD_END: ${{ inputs.period_end }}
+          REGION_MODE: ${{ inputs.region_mode || 'selected' }}
       - name: Run shared production CLI
         id: cli
         run: |
@@ -157,8 +172,9 @@ jobs:
           GMAIL_APP_PASS: ${{ secrets.GMAIL_APP_PASS }}
           DEFAULT_RECIPIENTS: ${{ secrets.DEFAULT_RECIPIENTS }}
           # Email only on an explicit opt-in: the dispatch input, or the
-          # repository variable LIVE_EMAIL_SEND=1 for scheduled runs.
-          LIVE_EMAIL_SEND: ${{ ((github.event_name == 'workflow_dispatch' && inputs.send_email == true) || (github.event_name == 'schedule' && vars.LIVE_EMAIL_SEND == '1')) && '1' || '0' }}
+          # repository variable LIVE_EMAIL_SEND=1 for scheduled runs; and only
+          # on the main branch (RC-96).
+          LIVE_EMAIL_SEND: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.send_email == true) || (github.event_name == 'schedule' && vars.LIVE_EMAIL_SEND == '1')) && '1' || '0' }}
           # RC-55 (contract section A.39): the per-recipient handoff ledger in
           # the private repository. Live email fails closed without all three.
           DELIVERY_LEDGER_REPOSITORY: ${{ secrets.DELIVERY_LEDGER_REPOSITORY }}
@@ -219,8 +235,9 @@ jobs:
     # LIVE_EMAIL_SEND to 0 and is given no SMTP, recipient or delivery-ledger
     # secret. Each period is independent (fail-fast off).
     concurrency:
-      group: weekly-report-production
+      group: weekly-report-google-news
       cancel-in-progress: false
+      queue: max
     needs: recall-plan
     if: ${{ needs.recall-plan.result == 'success' }}
     runs-on: ubuntu-latest
@@ -245,7 +262,11 @@ jobs:
         if: ${{ strategy.job-index != 0 || inputs.recall_wait_first == true }}
         run: sleep 3600
       - name: Google News RSS six-probe health check (RC-72 rule, one 45-minute retry)
-        run: python -m scripts.google_news_health_check
+        run: python -m scripts.google_news_health_check --region-mode "$REGION_MODE" --period-start "$PERIOD_START" --period-end "$PERIOD_END"
+        env:
+          PERIOD_START: ${{ matrix.start }}
+          PERIOD_END: ${{ matrix.end }}
+          REGION_MODE: ${{ inputs.region_mode || 'selected' }}
       - name: Run shared production CLI for this period
         id: cli
         run: |

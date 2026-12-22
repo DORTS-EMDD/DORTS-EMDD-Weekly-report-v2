@@ -34,6 +34,7 @@ from .contracts import (
     SearchAttemptResult,
     SearchPlan,
     SearchPlanItem,
+    SearchProviderId,
     SearchTerminalStatus,
 )
 from .delivery import DeliveryLedgerAccess, DeliveryReceipt, DeliveryService, ReleaseRequest
@@ -74,20 +75,14 @@ from .report_service import FinalReportArtifact, LinkSafetyActionKind, ReportSer
 from .report_workflow import build_report_workflow
 from .scope_classifier import ScopeClassifier
 from .search_executor import SEARCH_PACING_SECONDS, SEARCH_RATE_LIMIT_RETRY_SECONDS, SearchExecutor
-from .search_planner import SearchPlanner
+from .search_planner import SearchPlanner, plan_for_period
 from .temporal_rule import TemporalRule
 from .writer import ReportWriter
 from .validator import Validator
 
 
 PRODUCTION_METADATA_MODEL = "GPT-OSS-120B"
-# Six probes spread across the weekly plan as (1, 10, N/2, N/2+5, N-7, N): the
-# 599-request plan of RC-90 (search-discovery-v15 as amended by RC-90:
-# technology and procurement in the 155-character packing of RC-88, the
-# major-incident lane in the compact 30-word packing, operations not planned;
-# RC-88 alone had 728, RC-85 239, RC-78 231, RC-77 221, RC-76 210). The
-# monthly monitored-standards requests of RC-59 are not in the health-check plan.
-HEALTH_PROBE_ORDINALS = (1, 10, 299, 304, 592, 599)
+HEALTH_PROBE_COUNT = 6
 # RC-72 (section A.53, user decision 2026-11-19): at least four of the six
 # probes succeed and every failure is Google News rate limiting (HTTP 429);
 # otherwise wait 45 minutes and run the whole set once more.
@@ -426,6 +421,9 @@ class ProductionRunResult:
     # email_operations_mode, blocklist_removed / blocklist_substituted; empty
     # when no report was assembled. Observation only.
     report_filters: Mapping[str, Any] = field(default_factory=dict)
+    # RC-96 (section A.77): local output files that could not be written
+    # (OUTPUT:ExceptionType); set by the CLI after the run, never a delivery fact.
+    output_failures: tuple[str, ...] = ()
     # RC-31: per-candidate selection audit, an observer-only projection of the
     # owners' results (selection_audit.py); never read back by any decision.
     selection_audit: Mapping[str, Any] | None = field(default=None, repr=False, compare=False)
@@ -545,6 +543,10 @@ class ProductionRunResult:
         ):
             raise ValueError("report_filters must contain the RC-94 counts and the email operations mode")
         object.__setattr__(self, "report_filters", MappingProxyType(filters))
+        output_failures = tuple(self.output_failures)
+        if any(not isinstance(item, str) or not item.strip() for item in output_failures):
+            raise ValueError("output_failures must contain non-empty strings")
+        object.__setattr__(self, "output_failures", output_failures)
         details = tuple(self.search_failure_details)
         if any(not isinstance(detail, SearchFailureDiagnostic) for detail in details):
             raise TypeError("search_failure_details must contain SearchFailureDiagnostic values")
@@ -602,6 +604,8 @@ class ProductionRunResult:
             parts.append(f"failure_class={self.failure_class}")
         if self.diagnostic:
             parts.append(f"diagnostic={self.diagnostic}")
+        if self.output_failures:
+            parts.append(f"output_failures={','.join(self.output_failures)}")
         if self.search_rate_limit_retries is not None:
             parts.append(f"search_rate_limit_retries={self.search_rate_limit_retries}")
         if self.search_failure_count is not None:
@@ -801,17 +805,57 @@ def default_period(now: datetime | None = None) -> tuple[date, date]:
     return end - timedelta(days=6), end
 
 
-def _safe_failure(exc: BaseException, *, stage: str) -> ProductionRunResult:
-    start, end = default_period()
+def resolve_period(
+    period_start: date | str | None = None, period_end: date | str | None = None
+) -> tuple[date, date]:
+    """The requested period; an empty bound is that of ``default_period``."""
+
+    default_start, default_end = default_period()
+    start = date.fromisoformat(str(period_start)) if period_start else default_start
+    end = date.fromisoformat(str(period_end)) if period_end else default_end
+    if end < start:
+        raise ValueError("period_end must not precede period_start")
+    return start, end
+
+
+# Composition reads only configuration (environment values and the governed
+# JSON files), so these types mean that a value or a file is missing or invalid.
+_COMPOSITION_CONFIGURATION_ERRORS = (ValueError, TypeError, LookupError, OSError)
+COMPOSITION_STAGE = "composition"
+
+
+def failure_result(
+    exc: BaseException,
+    *,
+    stage: str,
+    region_mode: RegionMode | str,
+    period_start: date | str | None = None,
+    period_end: date | str | None = None,
+) -> ProductionRunResult:
+    """RC-96: the result of a run that ended in an exception outside ``ProductionRunner.run``'s own handling.
+
+    CONFIGURATION_FAILURE only for a configuration problem: the typed
+    configuration failures anywhere, and an invalid or missing value while the
+    pipeline is composed. Any other exception is an APPLICATION_FAILURE.
+    """
+
+    configuration = isinstance(exc, (ProductionConfigurationError, SemanticProviderConfigurationFailure)) or (
+        stage == COMPOSITION_STAGE and isinstance(exc, _COMPOSITION_CONFIGURATION_ERRORS)
+    )
+    try:
+        start, end = resolve_period(period_start, period_end)
+    except ValueError:
+        # The requested period itself is the invalid value.
+        start, end = default_period()
     return ProductionRunResult(
-        ProductionRunStatus.APPLICATION_FAILURE,
+        ProductionRunStatus.CONFIGURATION_FAILURE if configuration else ProductionRunStatus.APPLICATION_FAILURE,
         start,
         end,
-        RegionMode.SELECTED,
+        RegionMode(region_mode),
         {},
         failure_stage=stage,
         failure_class=type(exc).__name__,
-        diagnostic="production execution failed",
+        diagnostic="production configuration unavailable" if configuration else "production execution failed",
     )
 
 
@@ -909,8 +953,6 @@ class ProductionRunner:
             diagnostic_sink=diagnostic_collector.record,
         )
         # Search providers are keyed by the canonical enum, not an adapter-owned name.
-        from .contracts import SearchProviderId
-
         # RC-60: official standards catalogue records, a second discovery
         # provider used only by the monthly monitored-standards check.
         from .standards_catalogue_provider import StandardsCatalogueProvider
@@ -1033,11 +1075,7 @@ class ProductionRunner:
         search_intents: tuple[DiscoveryIntent, ...] | None = None,
     ) -> ProductionRunResult:
         mode = RegionMode(region_mode)
-        default_start, default_end = default_period()
-        start = default_start if period_start is None else date.fromisoformat(str(period_start))
-        end = default_end if period_end is None else date.fromisoformat(str(period_end))
-        if end < start:
-            raise ValueError("period_end must not precede period_start")
+        start, end = resolve_period(period_start, period_end)
         if self._diagnostic_collector is not None:
             self._diagnostic_collector.clear()
         try:
@@ -1078,6 +1116,34 @@ class ProductionRunner:
                 failure_class="INVALID_RESULT",
                 diagnostic="application returned an invalid result",
             )
+        try:
+            return self._project(result, start, end, mode)
+        except Exception as exc:  # noqa: BLE001 - only the projection of a finished run
+            if getattr(result, "final_report", None) is None:
+                return failure_result(
+                    exc, stage="application", region_mode=mode, period_start=start, period_end=end
+                )
+            # RC-96 (section A.77): the report exists and Delivery has already
+            # answered. Projection only observes (section S), so its failure is
+            # a disclosed run-level gap and the delivery receipt stands.
+            return ProductionRunResult(
+                ProductionRunStatus.SUCCESS_WITH_TECHNICAL_GAPS,
+                start,
+                end,
+                mode,
+                {},
+                final_report=result.final_report,
+                delivery_result=result.delivery_result,
+                failure_stage="observation",
+                failure_class=type(exc).__name__,
+                diagnostic="the report was assembled; the run's observations could not be projected",
+            )
+
+    def _project(
+        self, result: ReportApplicationResult, start: date, end: date, mode: RegionMode
+    ) -> ProductionRunResult:
+        """The typed, secret-free result of an application run that returned."""
+
         acceptance = getattr(result, "search_runtime_acceptance", None)
         if not isinstance(acceptance, SearchRuntimeAcceptance):
             return ProductionRunResult(
@@ -1255,19 +1321,50 @@ _SUCCESS_STATUSES = frozenset({
 })
 
 
+def health_probe_ordinals(plan: SearchPlan) -> tuple[int, ...]:
+    """Six probes spread over the plan's Google News requests, as plan ordinals.
+
+    RC-96: positions 1, 10, N/2, N/2+5, N-7 and N among the N Google News
+    requests of the plan itself, so the first and the last are always probed,
+    whatever the plan's size. The monthly plan's official catalogue requests
+    go to another provider and are never a Google News probe.
+    """
+
+    ordinals = [
+        ordinal
+        for ordinal, item in enumerate(plan.items, 1)
+        if item.provider_target is SearchProviderId.GOOGLE_NEWS_RSS
+    ]
+    size = len(ordinals)
+    positions = sorted({1, 10, size // 2, size // 2 + 5, size - 7, size})
+    if len(positions) != HEALTH_PROBE_COUNT or positions[0] != 1 or positions[-1] != size:
+        raise ValueError("Search plan is too short for six distinct health probes")
+    return tuple(ordinals[position - 1] for position in positions)
+
+
 class GoogleNewsHealthCheck:
     """Six-probe operational diagnostic over the authoritative Search plan."""
 
-    def __init__(self, registry: RegionRegistry, provider: GoogleNewsRssProvider) -> None:
+    def __init__(
+        self,
+        registry: RegionRegistry,
+        provider: GoogleNewsRssProvider,
+        *,
+        region_mode: RegionMode | str = RegionMode.SELECTED,
+        period_start: date | str | None = None,
+        period_end: date | str | None = None,
+    ) -> None:
         self._registry = registry
         self._provider = provider
+        self._region_mode = RegionMode(region_mode)
+        self._period = resolve_period(period_start, period_end)
 
     def run(self) -> GoogleNewsHealthCheckResult:
-        plan = SearchPlanner(self._registry).plan(RegionMode.SELECTED)
-        if len(plan.items) < max(HEALTH_PROBE_ORDINALS):
-            raise ValueError("Search plan is shorter than the fixed health probes")
+        # RC-96: the plan the run is about to execute, the monthly one included.
+        plan = plan_for_period(SearchPlanner(self._registry), self._region_mode, *self._period)
+        ordinals = health_probe_ordinals(plan)
         probes: list[HealthProbeResult] = []
-        for ordinal in HEALTH_PROBE_ORDINALS:
+        for ordinal in ordinals:
             item = plan.items[ordinal - 1]
             outcome = self._provider.execute(item)
             if not isinstance(outcome, SearchAttemptResult) or outcome.plan_item_id != item.plan_item_id:
@@ -1305,7 +1402,7 @@ class GoogleNewsHealthCheck:
         )
         return GoogleNewsHealthCheckResult(
             len(plan.items),
-            HEALTH_PROBE_ORDINALS,
+            ordinals,
             tuple(probes),
             success_count,
             failure_count,
@@ -1340,7 +1437,7 @@ __all__ = [
     "GoogleNewsHealthGateResult",
     "HEALTH_MIN_SUCCESS_COUNT",
     "HEALTH_RETRY_WAIT_SECONDS",
-    "HEALTH_PROBE_ORDINALS",
+    "HEALTH_PROBE_COUNT",
     "HealthProbeResult",
     "PRODUCTION_METADATA_MODEL",
     "ProductionConfigurationError",
@@ -1351,4 +1448,7 @@ __all__ = [
     "REPORT_TIMEZONE",
     "REPORT_TIMEZONE_NAME",
     "default_period",
+    "failure_result",
+    "health_probe_ordinals",
+    "resolve_period",
 ]

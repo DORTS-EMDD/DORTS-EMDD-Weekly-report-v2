@@ -63,7 +63,7 @@ class DebugArtifactTests(TestCase):
         directory = Path(tempfile.mkdtemp())
         lines: list[str] = []
         with execution_trace(ExecutionTrace(sink=lines.append)) as trace:
-            ok = main._write_outputs(directory, result)
+            ok = main._write_outputs(directory, result) == ()
         return directory, trace, ok
 
     def test_both_files_come_from_one_run_trace_with_the_required_fields(self):

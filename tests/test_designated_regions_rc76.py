@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from src.weekly_report.geographic_reference import default_geographic_reference
-from src.weekly_report.production_runner import HEALTH_PROBE_ORDINALS
+from src.weekly_report.production_runner import health_probe_ordinals
 from src.weekly_report.region_registry import CONFIGURATION_PATH, RegionRegistry
 from src.weekly_report.report_service import ReportService
 from src.weekly_report.search_planner import SearchPlanner
@@ -103,9 +103,10 @@ def test_finland_is_searched_and_denmark_stays_the_only_coverage_gap():
 
 
 def test_health_probes_are_spread_over_the_new_plan():
-    size = len(SearchPlanner(REGISTRY).plan("selected").items)
+    plan = SearchPlanner(REGISTRY).plan("selected")
+    size = len(plan.items)
     assert size == 599  # RC-90 (search-discovery-v15 as amended); RC-88 728; RC-85 239; RC-78 231, RC-77 221, RC-76 210
-    assert HEALTH_PROBE_ORDINALS == (1, 10, size // 2, size // 2 + 5, size - 7, size)
+    assert health_probe_ordinals(plan) == (1, 10, size // 2, size // 2 + 5, size - 7, size)
 
 
 def test_israel_searches_hebrew_and_english_and_belgium_dutch_and_french():

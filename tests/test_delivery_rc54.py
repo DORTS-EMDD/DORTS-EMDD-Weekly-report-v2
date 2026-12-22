@@ -123,7 +123,7 @@ class FailureSignatureTests(TestCase):
                     self.assertNotIn(forbidden, claims)
 
     def test_a_report_that_cannot_be_rendered_fails_in_the_message_phase(self):
-        with patch("src.weekly_report.gmail_smtp.render_report_pdf", side_effect=RuntimeError("no font")):
+        with patch("src.weekly_report.pdf_renderer.render_report_pdf", side_effect=RuntimeError("no font")):
             receipt = self._deliver("")
         self.assertEqual(receipt.failure_signature, "MESSAGE:RuntimeError")
         self.assertEqual((_Smtp.sent, self.store.files), (0, {}))
