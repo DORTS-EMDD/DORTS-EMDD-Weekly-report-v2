@@ -54,8 +54,6 @@ MAX_RESULT_AGE_SECONDS = 30 * 60
 CLIENT_ID = "weekly-report-link-check"
 CLIENT_VERSION = "1"
 
-LINK_SAFETY_FOOTER = "本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。"
-
 
 class LinkSafetyStatus(StrEnum):
     CHECKED = "CHECKED"
@@ -312,7 +310,6 @@ def _parse_matches(payload: Any, requested: frozenset[str]) -> list[tuple[str, s
 
 
 __all__ = [
-    "LINK_SAFETY_FOOTER",
     "LinkSafetyResult",
     "LinkSafetyService",
     "LinkSafetyStatus",

@@ -17,7 +17,6 @@ from unittest import TestCase
 from src.weekly_report.contracts import EvidenceResult, EvidenceState, SearchProviderId
 from src.weekly_report.gmail_smtp import index_for_artifact
 from src.weekly_report.link_safety import (
-    LINK_SAFETY_FOOTER,
     MAX_RESULT_AGE_SECONDS,
     SAFE_BROWSING_ENDPOINT,
     THREAT_TYPES,
@@ -274,16 +273,13 @@ def _canonical_url(outcome):
 
 
 class LinkSafetyApplicationTests(TestCase):
-    def test_no_hit_keeps_every_event_and_adds_the_footer(self):
+    def test_no_hit_keeps_every_event(self):
         outcome, transport = _run(merge=False)
         self.assertIs(outcome.status, ProductionRunStatus.SUCCESS)
         self.assertEqual(outcome.final_report.event_count, 2)
         self.assertIn("link_safety=CHECKED checked=2 flagged=0", outcome.summary())
         self.assertEqual(len(transport.requests), 1)
-        self.assertTrue(outcome.final_report.link_safety_checked)
-        text, html = index_for_artifact(outcome.final_report)
-        self.assertIn(LINK_SAFETY_FOOTER, text)
-        self.assertIn(LINK_SAFETY_FOOTER, html)
+        self.assertIs(outcome.final_report.link_safety_status, LinkSafetyStatus.CHECKED)
 
     def test_hit_without_another_source_removes_the_event_silently(self):
         outcome, _ = _run({URL_ONE: ("MALWARE",)}, merge=False)
@@ -348,9 +344,7 @@ class LinkSafetyApplicationTests(TestCase):
                 self.assertEqual(outcome.final_report.event_count, 2)
                 self.assertEqual(outcome.final_report.link_safety_actions, ())
                 self.assertIn(f"link_safety=UNCHECKED reason={reason}", outcome.summary())
-                # The footer is not claimed for links that were not checked.
-                self.assertFalse(outcome.final_report.link_safety_checked)
-                self.assertNotIn(LINK_SAFETY_FOOTER, index_for_artifact(outcome.final_report)[0])
+                self.assertIs(outcome.final_report.link_safety_status, LinkSafetyStatus.UNCHECKED)
                 self.assertEqual(outcome.selection_audit["link_safety"]["status"], "UNCHECKED")
 
     def test_key_never_appears_in_summary_audit_or_trace(self):
@@ -374,15 +368,28 @@ class LinkSafetyApplicationTests(TestCase):
 
 
 class LinkSafetyFooterTests(TestCase):
-    def test_pdf_has_the_footer_only_when_checked(self):
+    """RC-97: the report never mentions the check, whether it was done or not."""
+
+    def test_neither_pdf_nor_email_has_a_footer_and_the_summary_keeps_link_safety(self):
         from src.weekly_report import pdf_renderer
 
-        checked, _ = _run(merge=False)
-        unchecked, _ = _run(merge=False, key=None)
+        cases = {
+            "link_safety=CHECKED checked=2 flagged=0": {},
+            "link_safety=UNCHECKED reason=MISSING_KEY": dict(key=None),
+        }
         fonts = {"zh": "f", "ko": "f", "ja": "f"}
-        footer = [text for _style, text in pdf_renderer._lines(checked.final_report, fonts)]
-        self.assertIn(LINK_SAFETY_FOOTER, footer[-1])
-        self.assertFalse(any(LINK_SAFETY_FOOTER in text for _style, text in pdf_renderer._lines(unchecked.final_report, fonts)))
+        for summary_line, kwargs in cases.items():
+            with self.subTest(summary_line):
+                outcome, _ = _run(merge=False, **kwargs)
+                text, html = index_for_artifact(outcome.final_report)
+                pdf = "\n".join(line for _style, line in pdf_renderer._lines(outcome.final_report, fonts))
+                for surface in (text, html, pdf):
+                    # Each surface did render the two events.
+                    for event in outcome.final_report.events:
+                        self.assertIn(event.headline, surface)
+                    for wording in ("Safe Browsing", "本期連結", "Google"):
+                        self.assertNotIn(wording, surface)
+                self.assertIn(summary_line, outcome.summary())
 
 
 class LinkSafetyContractTests(TestCase):

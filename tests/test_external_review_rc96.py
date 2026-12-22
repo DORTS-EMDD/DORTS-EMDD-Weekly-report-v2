@@ -16,7 +16,6 @@ from weekly_report import gmail_smtp, pdf_renderer, production_runner
 from weekly_report.contracts import DiscoveryIntent, RegionMode, SearchProviderId, SemanticProviderConfigurationFailure
 from weekly_report.delivery import DeliveryIdentity, DeliveryReceipt, DeliveryStatus
 from weekly_report.google_news_rss_provider import GoogleNewsRssProvider, RssTransportResponse
-from weekly_report.link_safety import LINK_SAFETY_FOOTER
 from weekly_report.production_runner import (
     GoogleNewsHealthCheck,
     ProductionConfigurationError,
@@ -34,10 +33,6 @@ WORKFLOW = (ROOT / ".github" / "workflows" / "weekly-report.yml").read_text(enco
 WEEK = (date(2026, 12, 14), date(2026, 12, 20))
 MONTHLY = (date(2026, 12, 28), date(2027, 1, 3))
 RECIPIENT = "reader@example.test"
-
-
-def test_the_footer_is_the_users_wording():
-    assert LINK_SAFETY_FOOTER == "本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。"
 
 
 # --- Health probes ------------------------------------------------------------------------------

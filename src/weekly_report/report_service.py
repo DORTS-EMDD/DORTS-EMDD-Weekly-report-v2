@@ -314,8 +314,8 @@ class FinalReportArtifact:
     period_end: date | None = None
     # RC-93 (section A.74): the run's Safe Browsing status when the check ran
     # (CHECKED or UNCHECKED; None when no check was configured), and what the
-    # assembly did with each flagged canonical source. Rendering reads only
-    # ``link_safety_checked`` (the footer line); nothing else reads these.
+    # assembly did with each flagged canonical source. Rendering reads neither:
+    # the report says nothing about the check (RC-97).
     link_safety_status: LinkSafetyStatus | None = None
     link_safety_actions: tuple["LinkSafetyAction", ...] = ()
 
@@ -363,12 +363,6 @@ class FinalReportArtifact:
     @property
     def no_event(self) -> bool:
         return not self.events
-
-    @property
-    def link_safety_checked(self) -> bool:
-        """RC-93: every displayed source was checked in this run (the footer line)."""
-
-        return self.link_safety_status is LinkSafetyStatus.CHECKED
 
 
 class LinkSafetyActionKind(StrEnum):

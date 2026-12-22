@@ -4886,6 +4886,8 @@ AGREED_FUTURE_DEMONSTRATION = TECHNOLOGY_COOPERATION_AGREEMENT = OPERATIONAL_CHA
   (wording restored by RC-96, section A.77);
   when it is `UNCHECKED` the line is omitted, because the links were not
   checked. The Markdown artifact and the report content are unchanged.
+  **Superseded by RC-97 (section A.78): neither the PDF nor the email shows
+  any Safe Browsing line.**
 * **Run summary.** `link_safety=CHECKED checked=N flagged=M`, or
   `link_safety=UNCHECKED reason=...`. The RunTrace has a `LinkSafety` stage
   with counts and the closed status/reason vocabulary only.
@@ -4909,7 +4911,7 @@ LINK_SAFETY_KEY = env SAFE_BROWSING_API_KEY, X-Goog-Api-Key header only; never l
 LINK_SAFETY_FLAGGED = another unflagged member of the same Event Group, else the event is left out; no reader-facing warning
 LINK_SAFETY_FAILURE = fail open: UNCHECKED, nothing removed, SUCCESS_WITH_TECHNICAL_GAPS (exit 2)
 LINK_SAFETY_CACHE = none; verdict used within 30 minutes of its query
-LINK_SAFETY_FOOTER = PDF and email, only when CHECKED
+LINK_SAFETY_FOOTER = PDF and email, only when CHECKED (superseded by RC-97: no footer)
 SELECTION_AUDIT_VERSION = selection-audit-v6 (RC-93)
 ```
 
@@ -5103,6 +5105,7 @@ No Domain rule, prompt, schema, Golden case or owner changes.
 * **Safe Browsing footer.** `LINK_SAFETY_FOOTER` is the user's wording of
   2026-12-15: 「本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。」
   It still appears only when the check is `CHECKED`.
+  (Superseded by RC-97, section A.78: the line is no longer shown.)
 * **Formal email only from main.** In the `production` job `LIVE_EMAIL_SEND` can
   be `1` only when `github.ref == 'refs/heads/main'`. A dispatch from any other
   ref with `send_email=true` fails in the job's first step with the reason,
@@ -5159,13 +5162,29 @@ No Domain rule, prompt, schema, Golden case or owner changes.
 Tests: `tests/test_external_review_rc96.py`, `tests/test_workflow_concurrency_rc73.py`.
 
 ```text
-LINK_SAFETY_FOOTER_TEXT = 本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。 (RC-96)
+LINK_SAFETY_FOOTER_TEXT = 本期連結已經 Google Safe Browsing 檢查；檢查並非萬無一失，可能有誤判或漏判。 (RC-96; superseded by RC-97: no footer)
 FORMAL_EMAIL_REF = refs/heads/main ONLY (RC-96)
 WORKFLOW_CONCURRENCY = weekly-report-google-news, production + recall-test, queue max, never cancel (RC-96)
 HEALTH_PROBES = positions 1, 10, N/2, N/2+5, N-7, N of the period's own Google News requests (RC-96)
 REPORT_PDF = rendered once per artifact; saved bytes = attached bytes (RC-96)
 OUTPUT_FAILURE_AFTER_HANDOFF = SUCCESS_WITH_TECHNICAL_GAPS (exit 2); WITHOUT HANDOFF = exit 1 (RC-96)
 OPERATIONS_GUIDE = docs/維運手冊.md (RC-96)
+```
+
+### A.78 RC-97 No Safe Browsing footer (2026-12-22, user decision)
+
+The weekly report does not show a Safe Browsing line: neither the PDF nor the
+email body (plain text or HTML), whether the check was `CHECKED` or
+`UNCHECKED`. The footer rules of RC-93 (section A.74) and RC-96 (section A.77)
+are withdrawn. Everything else is unchanged: the lookup, the substitution or
+removal of a flagged source, fail open, the run summary `link_safety=...` line,
+exit 2 for `UNCHECKED`, the selection audit and the artifact's
+`link_safety_status`.
+
+Tests: `tests/test_link_safety_rc93.py`.
+
+```text
+LINK_SAFETY_FOOTER = none (RC-97, user decision)
 ```
 
 ### Shared production workflow

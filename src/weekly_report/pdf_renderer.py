@@ -19,7 +19,6 @@ import os
 from pathlib import Path
 import re
 
-from .link_safety import LINK_SAFETY_FOOTER
 from .report_service import FinalReportArtifact
 
 PDF_RENDERER_VERSION = "formal-report-pdf-v2"
@@ -105,9 +104,6 @@ def _lines(artifact: FinalReportArtifact, fonts: dict[str, str]) -> list[tuple[s
             lines.append(("body", _markup(f"臺北捷運局啟示：{event.taipei_insight}", fonts)))
             lines.append(("meta", escape("來源：") + _link(event.source_url, event.source_display, fonts)))
             lines.append(("space", ""))
-    if artifact.link_safety_checked:
-        # RC-93: only when every displayed source was checked in this run.
-        lines.append(("meta", _markup(LINK_SAFETY_FOOTER, fonts)))
     return lines
 
 
