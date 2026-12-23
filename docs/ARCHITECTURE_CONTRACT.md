@@ -5190,7 +5190,8 @@ LINK_SAFETY_FOOTER = none (RC-97, user decision)
 ### A.79 RC-98 An event is never lost for the text format of its prose alone (2026-12-23, user decision)
 
 **Narrowed by RC-99 (section A.80): a field the helper finds not to be
-Traditional Chinese (`language_<field>`) is never repaired or included.**
+Traditional Chinese (`language_<field>`) is never repaired or included. The
+repair itself is replaced by RC-100 (section A.81).**
 
 Finding. Run 50676612548 (2026-12-14..20) left out two reportable E&M events
 because the Writer's headline (and one summary) still held a word fusing Korean
@@ -5265,6 +5266,46 @@ Tests: `tests/test_language_format_rc98.py`. Not Live-accepted.
 ```text
 LANGUAGE_VERDICT_AT_LIMIT = excluded (RC-99, user decision)
 MIXED_SCRIPT_OR_LABEL_AT_LIMIT = mechanical repair and inclusion (RC-98)
+```
+
+### A.81 RC-100 The repair only copies names the source writes (2026-12-23, user decision)
+
+Finding. The RC-98 repair translated or dropped Korean syllables beside Chinese
+characters, which gave wrong names: 汝矣도 (island) became 汝矣道, 光化문 lost 문,
+橋梁공사 (works) became 橋梁公社 (corporation). RC-99 could also leave out an event
+only because the helper objected to the original names the repair keeps.
+
+* **Nothing is dropped or translated.** A fused word is replaced only by a name
+  copied from the Evidence, set off with 「」. The Chinese characters beside the
+  Korean ones serve to find that name: each must be a Korean reading of the
+  character (`korean_character_readings.json`, Unicode Unihan `kHangul`) or a
+  listed translation (站 for 역, 地鐵 for 지하철), and the whole must be a complete
+  word of the Evidence. Listed translations are search keys, never output.
+* **Not settled by the Evidence:** the word stays as it was, the deterministic
+  check rejects it again, and the event is left out and recorded.
+* **The only translation** is a unit directly after a number as the whole word:
+  년 年, 월 月, 일 日, 억 億, 호선 號線. Each has one meaning there. 조 and 만 have
+  two and are not translated. RC-98's generic noun list is removed, and so is
+  its replacement of a name by the Latin text in parentheses, because the
+  parentheses need not hold a translation.
+* **Headline labels** lose their marks, not their words (`重大事故｜臺北` becomes
+  `重大事故：臺北`); pictographs are removed.
+* **Language verdict on a repaired block** (replaces the RC-99 sentence on it).
+  The fused draft never reached the helper, so there is no earlier verdict to
+  keep. If the repaired block fails on nothing but that verdict, the helper is
+  asked once more with each Korean name in 「」 replaced by 「該名稱」, and only its
+  language assessments are read. Prose still rejected leaves the event out
+  (RC-99); prose accepted includes it. The first check of the content stands.
+  A technical failure of that call is a disclosed technical gap.
+* **Record.** The `LANGUAGE_FORMAT` job log line adds `repairs`: field, text
+  before and text after, for every event that reached the repair.
+* Rewrite limit, Writer instructions, helper schema, content checks and events
+  without a text-format failure are unchanged.
+
+Tests: `tests/test_language_format_rc98.py`. Not Live-accepted.
+
+```text
+REPAIR_OUTPUT = Evidence names verbatim, or no change (RC-100)
 ```
 
 ### Shared production workflow
@@ -8271,7 +8312,7 @@ Validator 只檢查：
 * DORTS implication boundary
 
 每 Event 最多一次 semantic correction；只有文字格式失敗時最多改寫三次（RC-98，§A.79），仍不合格時韓漢黏連與
-標籤類由 Validator 機械修補後收入，整欄非繁體中文者排除（RC-99，§A.80）。
+標籤類由 Validator 以來源原文名稱機械修補後收入（RC-100，§A.81），整欄非繁體中文者排除（RC-99，§A.80）。
 
 已 PASS Event 不得因其他 Event 失敗而重新生成。
 
@@ -8411,7 +8452,7 @@ The corrected block must pass structural validation and receive one fresh
 semantic-helper call. The maximum is one Writer drafting call, two
 semantic-helper calls, and one correction per event, each with at most one
 counted RC-6 transport retry; for text-format failures (RC-98, section A.79) it
-is three corrections and five semantic-helper calls.
+is three corrections and six semantic-helper calls (RC-100).
 PASS events are never regenerated; semantic validation calls are not Writer
 retries.
 
@@ -8429,7 +8470,7 @@ A well-formed proposal containing `UNSUPPORTED`, `UNCERTAIN`,
 `NOT_TRADITIONAL_CHINESE`, or language `UNCERTAIN` is an event-level semantic
 failure. It may receive at most one eligible correction; persistent failure
 excludes only that event, except that a failure of text format alone follows
-RC-98 (section A.79) as narrowed by RC-99 (section A.80). Other PASS events retain their authoritative
+RC-98 (section A.79) as revised by RC-99 and RC-100 (sections A.80, A.81). Other PASS events retain their authoritative
 references and relative order.
 
 ## R. Report / Delivery

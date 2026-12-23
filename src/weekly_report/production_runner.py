@@ -745,6 +745,11 @@ class ProductionRunResult:
                     "title": item.source_title,
                     "reasons": item.reasons,
                     "words": item.words,
+                    # RC-100: what the mechanical repair changed, for review.
+                    "repairs": [
+                        {"field": field_name, "before": before, "after": after}
+                        for field_name, before, after in item.repairs
+                    ],
                 },
                 ensure_ascii=False,
             )

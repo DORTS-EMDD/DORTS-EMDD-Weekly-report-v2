@@ -1,14 +1,17 @@
-"""Text-format checks on Writer prose and their mechanical repair (RC-98).
+"""Text-format checks on Writer prose and their mechanical repair (RC-98, RC-100).
 
 Pure functions used only by :mod:`validator`, the owner of post-Writer
-validation.  They compare characters and copy names verbatim from the Evidence;
-they never judge meaning, and a repaired text always goes back through the
-Validator's full check.
+validation.  A repair only copies a name verbatim from the Evidence: Chinese
+characters beside a Korean word are used to find that name, never to produce
+one.  What the Evidence does not settle is left as it is, so the Validator's
+check rejects it again.  A repaired text always takes the full check.
 """
 
 from __future__ import annotations
 
-from collections import Counter
+from functools import lru_cache
+import json
+from pathlib import Path
 import re
 
 
@@ -16,46 +19,58 @@ _HANGUL = "\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F"
 _HAN = "\u3400-\u9FFF\uF900-\uFAFF"
 _MIXED_WORD = re.compile(rf"[{_HAN}]{{0,4}}[{_HANGUL}]+[{_HAN}]{{1,4}}|[{_HAN}]{{1,4}}[{_HANGUL}]+")
 
-# One Korean word as the Evidence writes it (digits and Latin letters inside a
-# name belong to it: 3호선, SK텔레콤), and a kept name of one or more words.
-_WORD = rf"[0-9A-Za-z{_HANGUL}]*[{_HANGUL}][0-9A-Za-z{_HANGUL}]*"
-_EVIDENCE_WORD = re.compile(_WORD)
+# One Korean word (digits and Latin letters inside a name belong to it: 3호선,
+# SK텔레콤), and a kept name of one or more words.
+_WORD_CHARACTER = f"0-9A-Za-z{_HANGUL}"
+_WORD = rf"[{_WORD_CHARACTER}]*[{_HANGUL}][{_WORD_CHARACTER}]*"
 _KEPT_NAME = re.compile(rf"{_WORD}(?: {_WORD})*")
 
-# Generic nouns that end Korean organization and line names, with the Chinese
-# the Writer uses for them (first value: the one Python writes). They are not
-# proper names. Used to see that Chinese text after a Korean stem is the
-# translated rest of one name (부산김해輕電鐵 = 부산김해경전철), and to translate
-# such a noun standing alone after a Chinese stem (蔚山시議會, 釜山교통공사).
-_GENERIC_NOUNS = {
-    "교통공사": ("交通公社",),
-    "도시철도": ("都市鐵道", "都市鐵路", "城市鐵道", "城市軌道"),
-    "경전철": ("輕電鐵", "輕軌捷運", "輕軌", "輕鐵"),
-    "지하철": ("地下鐵", "地鐵", "捷運"),
-    "시의회": ("市議會",),
-    "도의회": ("道議會",),
-    "도지사": ("道知事", "道長", "知事"),
-    "공사": ("公社",),
-    "호선": ("號線",),
-    "역": ("站", "車站"),
-    "시": ("市",),
-    "도": ("道",),
-    "군": ("郡",),
-    "구": ("區",),
-    "선": ("線",),
-}
-# Units after a number, exact in both languages (2027년年中 = 2027年年中).
-_NUMBER_UNITS = {"년": "年", "월": "月", "일": "日", "만": "萬", "억": "億", "조": "兆"}
-# 부산市區 is not 부산시 followed by 區, and 양산線路 is not 양산선 followed by 路.
-_AMBIGUOUS_SYLLABLES = frozenset({"시", "도", "군", "구"})
-_OTHER_WORDS = ("線路", "站體", "站點", "站務", "站長")
+# The only Korean text Python translates: a unit written directly after a
+# number, as the whole word. After a number each has one meaning. Left out for
+# having two: 조 (兆, or 條 and 組), 만 (萬, or "only").
+_NUMBER_UNITS = {"년": "年", "월": "月", "일": "日", "억": "億", "호선": "號線"}
+_NUMBERS_WITH_UNITS = re.compile(rf"(?:[0-9]+(?:{'|'.join(_NUMBER_UNITS)}))+")
 
-# Korean particles by the sound they follow: (after a final consonant, after a
-# vowel). They are grammar, not part of a name.
-_PARTICLES = (("으로", "로"), ("은", "는"), ("을", "를"), ("이", "가"), ("과", "와"), ("에서", "에서"), ("의", "의"), ("에", "에"))
-# These also end ordinary names, so they are dropped only when the Evidence
-# writes the shorter form elsewhere.
-_AMBIGUOUS_PARTICLES = frozenset({"로", "이", "가", "과", "와", "의", "에"})
+# Chinese terms that translate a Korean one without sharing its reading. They
+# only help to find a name in the Evidence; none is ever written.
+_TRANSLATIONS = {
+    "首爾": ("서울",),
+    "站": ("역",),
+    "車站": ("역",),
+    "地鐵": ("지하철", "도시철도"),
+    "捷運": ("지하철", "도시철도"),
+    "都市鐵路": ("도시철도",),
+    "城市鐵道": ("도시철도",),
+    "城市軌道": ("도시철도",),
+    "輕軌捷運": ("경전철",),
+    "輕軌": ("경전철",),
+    "輕鐵": ("경전철",),
+    "道長": ("도지사",),
+    "知事": ("지사",),
+}
+# Chinese words whose first character would otherwise be read as the end of the
+# Korean name before it: 양산線路 is not 양산선 followed by 路.
+_OTHER_WORDS = frozenset(
+    "線路 線上 線網 站體 站點 站務 站長 站內 站區 站外 市區 市內 市民 市中 市場 市府 市政 市長 道路 區域 區間 區段 區內".split()
+)
+# Particles that may follow a name in the Evidence. 도 ("also") and 로 are left
+# out because they also end names (여의도, 을지로).
+_PARTICLE = "(?:은|는|을|를|이|가|과|와|의|에|에는|에서|에서는|으로|까지|부터)?"
+# A place name is complete without the 역 (station) or 시 (city) written after it.
+_PLACE_SUFFIX = "(?:역|시)?"
+_LONGEST_TRANSLATED_PART = 8
+
+
+@lru_cache(maxsize=1)
+def _korean_readings() -> dict[str, str]:
+    """Chinese character to its Korean readings (Unicode kHangul)."""
+
+    path = Path(__file__).with_name("korean_character_readings.json")
+    readings: dict[str, str] = {}
+    for reading, characters in json.loads(path.read_text(encoding="utf-8"))["characters_by_reading"].items():
+        for character in characters:
+            readings[character] = readings.get(character, "") + reading
+    return readings
 
 
 # RC-24: a headline is plain text naming the event. Sections are assembled by
@@ -85,49 +100,55 @@ def _is_han(character: str) -> bool:
     return re.fullmatch(f"[{_HAN}]", character) is not None
 
 
-def _without_particle(word: str, known: set[str]) -> str:
-    for after_consonant, after_vowel in _PARTICLES:
-        for particle in {after_consonant, after_vowel}:
-            stem = word[: -len(particle)]
-            if not word.endswith(particle) or len(stem) < 2 or not "가" <= stem[-1] <= "힣":
-                continue
-            final = (ord(stem[-1]) - 0xAC00) % 28
-            # 로 also follows ㄹ (final 8).
-            expected = after_vowel if final == 0 or (particle == "로" and final == 8) else after_consonant
-            if particle == expected and (particle not in _AMBIGUOUS_PARTICLES or stem in known):
-                return stem
-    return word
+def _korean_pattern(chinese: str) -> str | None:
+    """A pattern for the ways Korean writes ``chinese``; None when unknown."""
+
+    if not chinese:
+        return ""
+    options = []
+    for term, korean in _TRANSLATIONS.items():
+        if chinese.startswith(term) and (rest := _korean_pattern(chinese[len(term):])) is not None:
+            options += [_spaced(word) + rest for word in korean]
+    reading = _korean_readings().get(chinese[0])
+    if reading and (rest := _korean_pattern(chinese[1:])) is not None:
+        options.append(f"[{reading}] ?{rest}")
+    return f"(?:{'|'.join(options)})" if options else None
 
 
-def _source_name(kept: str, following: str, evidence: str) -> tuple[str, int]:
-    """The complete name the Evidence writes for ``kept``.
+def _spaced(korean: str) -> str:
+    """Korean may write the parts of one name with or without spaces."""
 
-    Also returns how many of the Chinese characters that follow it are the
-    translated rest of that name.
+    return "".join(f"{re.escape(character)} ?" for character in korean if character != " ")
+
+
+def _source_name(before: str, kept: str, after: str, evidence: str) -> tuple[int, str, int] | None:
+    """The complete name the Evidence writes for ``kept``, or None if unsettled.
+
+    The numbers are how many Chinese characters directly before and after
+    ``kept`` are the translated rest of that name: 汝矣도 is 여의도 because the
+    Evidence has that word and 汝矣 reads 여의.
     """
 
-    words = Counter(_EVIDENCE_WORD.findall(evidence))
-    known = {*words, kept}
-    stems: Counter[str] = Counter()
-    for word, count in words.items():
-        stems[_without_particle(word, known)] += count
-    for noun, translations in _GENERIC_NOUNS.items():
-        translated = next((item for item in translations if following.startswith(item)), None)
-        if translated is None or following.startswith(_OTHER_WORDS) or noun in _AMBIGUOUS_SYLLABLES:
+    left = re.search(rf"[{_HAN}]{{0,{_LONGEST_TRANSLATED_PART}}}$", before).group()
+    right = re.match(rf"[{_HAN}]{{0,{_LONGEST_TRANSLATED_PART}}}", after).group()
+    lengths = sorted(
+        ((a, b) for a in range(len(left) + 1) for b in range(len(right) + 1)), key=lambda pair: (-sum(pair), pair)
+    )
+    for a, b in lengths:
+        if b and after[b - 1:b + 1] in _OTHER_WORDS:
             continue
-        for name in (kept + noun, f"{kept} {noun}"):
-            if re.search(rf"(?<![0-9A-Za-z{_HANGUL}]){re.escape(name)}", evidence):
-                return name, len(translated)
-    if " " in kept and kept.replace(" ", "") in stems:
-        return kept.replace(" ", ""), 0
-    if " " in kept:
-        return kept if kept in evidence else " ".join(_source_name(part, "", evidence)[0] for part in kept.split(" ")), 0
-    if kept in stems or len(kept) < 2:
-        return kept, 0
-    longer = [stem for stem in stems if stem.startswith(kept)] or [stem for stem in stems if kept in stem]
-    if not longer:
-        return kept, 0
-    return min(longer, key=lambda stem: (-stems[stem], len(stem), stem)), 0
+        if not a and not b and len(re.findall(f"[{_HANGUL}]", kept)) < 2:
+            continue
+        prefix, suffix = _korean_pattern(left[len(left) - a:]), _korean_pattern(right[:b])
+        if prefix is None or suffix is None:
+            continue
+        names = re.findall(
+            rf"(?<![{_WORD_CHARACTER}])({prefix}{_spaced(kept)}{suffix}(?<! )){_PLACE_SUFFIX}{_PARTICLE}(?![{_WORD_CHARACTER}])",
+            evidence,
+        )
+        if len({name.replace(" ", "") for name in names}) == 1:
+            return a, names[0], b
+    return None
 
 
 def _latin_name(name: str, evidence: str) -> str | None:
@@ -152,55 +173,52 @@ def source_names(text: str, evidence: str) -> dict[str, str]:
 
     names: dict[str, str] = {}
     for match in _touching_names(text):
-        if match.group().lstrip("0123456789") in _GENERIC_NOUNS:
-            continue
-        name = _source_name(match.group(), text[match.end():], evidence)[0]
-        if name in evidence:
-            names[match.group()] = _latin_name(name, evidence) or name
+        found = _source_name(text[: match.start()], match.group(), text[match.end():], evidence)
+        if found is not None:
+            names[match.group()] = _latin_name(found[1], evidence) or found[1]
     return names
 
 
 def repair_mixed_script(text: str, evidence: str) -> str:
-    """Rewrite every fused word so that no name is half translated.
+    """Replace every fused word by the complete name the Evidence writes.
 
-    A Korean name becomes the Latin name the Evidence gives for it, else the
-    complete original name set off with 「」. A generic noun left in Korean after
-    a Chinese stem is translated; any other single Korean syllable there cannot
-    be a name and is removed.
+    The name is set off with 「」. A unit after a number is translated. Anything
+    the Evidence does not settle stays exactly as it was.
     """
 
     for match in reversed(_touching_names(text)):
         kept, before, after = match.group(), text[: match.start()], text[match.end():]
-        after_han = bool(before) and _is_han(before[-1])
-        noun = re.fullmatch(rf"([0-9]*)([{_HANGUL}]+)", kept)
-        if noun and noun.group(1) and noun.group(2) in _NUMBER_UNITS:
-            text = before + noun.group(1) + _NUMBER_UNITS[noun.group(2)] + after
+        if _NUMBERS_WITH_UNITS.fullmatch(kept):
+            translated = re.sub(r"[^0-9]+", lambda unit: _NUMBER_UNITS[unit.group()], kept)
+            text = f"{before}{translated}{after}"
             continue
-        if noun and noun.group(2) in _GENERIC_NOUNS and (after_han or noun.group(1)):
-            text = before + noun.group(1) + _GENERIC_NOUNS[noun.group(2)][0] + after
+        found = _source_name(before, kept, after, evidence)
+        if found is None:
             continue
-        if len(kept) == 1:
-            text = before + after
-            continue
-        name, translated = _source_name(kept, after, evidence)
-        after = after[translated:]
-        latin = _latin_name(name, evidence)
-        if latin is not None:
-            left = " " if after_han else ""
-            right = " " if after and _is_han(after[0]) else ""
-            text = f"{before}{left}{latin}{right}{after}"
+        a, name, b = found
+        before, after = before[: len(before) - a], after[b:]
+        if before.endswith(("「", "『")) and after.startswith(("」", "』")):
+            opening = closing = ""
+        elif before.count("「") > before.count("」"):
+            opening, closing = "『", "』"
         else:
-            opening, closing = ("『", "』") if before.count("「") > before.count("」") else ("「", "」")
-            text = f"{before}{opening}{name}{closing}{after}"
+            opening, closing = "「", "」"
+        text = f"{before}{opening}{name}{closing}{after}"
     return text
 
 
-def repair_headline_decorations(headline: str) -> str:
-    """Remove pictographs and label prefixes; a headline is never emptied."""
+def without_original_names(text: str) -> str:
+    """``text`` with each Korean name set off with 「」 replaced by a Chinese one."""
 
-    text = _PICTOGRAPH.sub("", headline).strip()
+    return re.sub(rf"([「『])[^「」『』]*[{_HANGUL}][^「」『』]*([」』])", r"\1該名稱\2", text)
+
+
+def repair_headline_decorations(headline: str) -> str:
+    """Remove pictographs and the marks of a label prefix, never its words."""
+
+    text, labels = _PICTOGRAPH.sub("", headline).strip(), []
     while label := _HEADLINE_LABEL.match(text):
-        rest = text[label.end():].strip()
-        # A headline that is only a label keeps the label's own words.
-        text = rest or re.sub(r"[【】\[\]［］〔〕｜|]", "", text).strip()
+        labels.append(re.sub(r"[【】\[\]［］〔〕｜|]", "", label.group()).strip())
+        text = text[label.end():].strip()
+    text = "：".join(filter(None, [*labels, text]))
     return text or headline

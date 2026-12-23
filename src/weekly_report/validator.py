@@ -14,6 +14,7 @@ from .language_format import (
     repair_headline_decorations,
     repair_mixed_script,
     source_names,
+    without_original_names,
 )
 from .quantities import checked_quantities, is_grounded, stated_quantities
 from .contracts import (
@@ -52,6 +53,10 @@ def _is_mechanically_repairable(reason: str) -> bool:
     """
 
     return reason.endswith("_mixed_script") or reason == "format_headline_label"
+
+
+def _is_language_verdict(reason: str) -> bool:
+    return _is_language_format(reason) and not _is_mechanically_repairable(reason)
 
 
 def _only_language_format(reasons: tuple[str, ...]) -> bool:
@@ -446,6 +451,9 @@ class LanguageFormatRecord:
     words: tuple[str, ...]
     rewrites: int
     outcome: LanguageFormatOutcome
+    # RC-100: (field, text before, text after) for every field sent to the
+    # mechanical repair; the same text twice when nothing could be repaired.
+    repairs: tuple[tuple[str, str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -613,20 +621,29 @@ class Validator:
                     ) from None
             correction_calls += rewrites
             kept = False
+            repairs: tuple[tuple[str, str, str], ...] = ()
             # RC-99 (user decision): no repair when the last judged block still
             # has a field the helper found not to be Traditional Chinese.
-            verdict = any(
-                _is_language_format(item) and not _is_mechanically_repairable(item) for item in reasons
-            )
+            verdict = any(map(_is_language_verdict, reasons))
             if rewrites and (reasons or gap is not None) and format_block is not None and not verdict:
                 # RC-98 (user decision): an event is not lost for a repairable
                 # text format alone. The repaired text takes the same full check,
                 # so a content failure or a language verdict excludes the event.
                 repaired = self._repair_format(result, format_block)
+                repairs = tuple(
+                    (name.value, getattr(format_block, name.value), getattr(repaired, name.value))
+                    for name in self._FIELD_NAMES
+                    if _mixed_script_words(getattr(format_block, name.value))
+                    or (name is ValidationFieldName.HEADLINE and _headline_decorations(format_block.headline))
+                )
                 try:
                     # A text the repair cannot clean fails these deterministic
                     # checks again and is not included.
                     final_reasons = self._semantic_reasons(result, repaired)
+                    if final_reasons and all(map(_is_language_verdict, final_reasons)):
+                        # RC-100 (user decision): original names kept in 「」 do
+                        # not make a field foreign; the prose around them can.
+                        final_reasons = self._language_reasons_without_names(result, repaired, final_reasons)
                 except (SemanticProviderTechnicalFailure, ValidationStageFailure) as failure:
                     gap = failure
                 else:
@@ -651,7 +668,7 @@ class Validator:
                 language_format.append(
                     LanguageFormatRecord(
                         event_id, self._canonical_record(result).candidate.title,
-                        tuple(seen_reasons), tuple(seen_words), rewrites, outcome,
+                        tuple(seen_reasons), tuple(seen_words), rewrites, outcome, repairs,
                     )
                 )
         return ValidationResult(
@@ -671,12 +688,39 @@ class Validator:
         ] + _headline_decorations(block.headline)
 
     def _repair_format(self, result: ReportWorkflowResult, block: WriterReportBlock) -> WriterReportBlock:
-        """Mechanically remove fused words and headline labels; rewrites nothing else."""
+        """Replace fused words by the Evidence's names and unmark headline labels."""
 
         evidence = self._canonical_record(result).evidence.substantive_content
         texts = {name.value: repair_mixed_script(getattr(block, name.value), evidence) for name in self._FIELD_NAMES}
         texts["headline"] = repair_headline_decorations(texts["headline"])
         return WriterReportBlock(block.event_id, **texts)
+
+    def _language_reasons_without_names(
+        self, result: ReportWorkflowResult, block: WriterReportBlock, reasons: tuple[str, ...]
+    ) -> tuple[str, ...]:
+        """The language verdict on the prose around the kept original names.
+
+        Asked only when a repaired block failed on nothing but that verdict. The
+        content was already accepted, so only the language is read here.
+        """
+
+        masked = WriterReportBlock(
+            block.event_id, **{name.value: without_original_names(getattr(block, name.value)) for name in self._FIELD_NAMES}
+        )
+        if masked == block:
+            return reasons
+        request = self._request_for_event(result, masked)
+        proposal = self._call_semantic_provider(request)
+        self._validate_proposal_structure(request, proposal)
+        return self._language_verdicts(proposal)
+
+    @classmethod
+    def _language_verdicts(cls, proposal: ValidationSemanticProposal) -> tuple[str, ...]:
+        fields = {field.field_name: field for field in proposal.field_assessments}
+        return tuple(
+            f"language_{name.value}" for name in cls._FIELD_NAMES
+            if fields[name].language_assessment is not ValidationLanguageAssessment.TRADITIONAL_CHINESE
+        )
 
     @staticmethod
     def _require_tuple(values: object, item_type: type[Any], name: str) -> tuple[Any, ...]:
