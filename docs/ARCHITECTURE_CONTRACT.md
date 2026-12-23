@@ -5187,6 +5187,56 @@ Tests: `tests/test_link_safety_rc93.py`.
 LINK_SAFETY_FOOTER = none (RC-97, user decision)
 ```
 
+### A.79 RC-98 An event is never lost for the text format of its prose alone (2026-12-23, user decision)
+
+Finding. Run 50676612548 (2026-12-14..20) left out two reportable E&M events
+because the Writer's headline (and one summary) still held a word fusing Korean
+letters with Chinese characters after the one correction. The correction named
+the rejected word but not how the source writes the name. The run log keeps the
+reason codes, not the rejected words.
+
+* **Text-format failures** are the reasons `language_<field>_mixed_script`,
+  `language_<field>` (the helper's language verdict) and
+  `format_headline_label`. Every other reason is a content failure.
+* **Rewrites.** While an event's only failures are text format it may be
+  rewritten by the Writer up to `MAX_LANGUAGE_FORMAT_REWRITES = 3` times in
+  total, the one semantic correction of section Q included. For a fused word
+  the feedback adds the complete name the Evidence writes. A content failure
+  still gets one rewrite in total, and none after a format rewrite.
+* **At the limit** (or when a rewrite fails technically) the Validator takes the
+  last block whose only failures were text format and repairs it mechanically
+  (`language_format.py`, pure functions): a fused Korean name becomes the Latin
+  name the Evidence gives in parentheses after it, else the complete original
+  name copied from the Evidence and set off with 「」, absorbing Chinese text that
+  translates the rest of the same name (`부산김해輕電鐵` becomes
+  `「부산김해경전철」`); a generic noun or number unit left in Korean is written
+  in Chinese (`蔚山시議會` becomes `蔚山市議會`); another single Korean syllable
+  is removed; headline labels and pictographs are removed. Nothing else changes.
+* **The repaired block takes the full check once.** A content failure or a
+  technical gap there leaves the event out as before; a language verdict alone
+  does not. A text the repair cannot clean is left out, because its content was
+  never checked. A block the helper rejected only for its language is included
+  as written when there is nothing to repair.
+* **Unchanged.** Writer instructions, helper task, schemas, the factual and
+  numeric checks, and every event without a text-format failure: same calls,
+  same block object, same report.
+* **Observation.** `ValidationResult.language_format` holds one record per event
+  with such a failure. The run summary shows `language_format_rewritten`
+  (events sent back), and of these `language_format_kept_at_limit` and
+  `language_format_excluded`; the job log prints one `LANGUAGE_FORMAT` JSON line
+  per event with outcome, rewrites, source title, reasons and rejected words.
+  Nothing reads them back.
+
+This revises section Q (one semantic correction per event, exclusion after a
+persistent language failure) for text-format failures only.
+
+Tests: `tests/test_language_format_rc98.py`. Not Live-accepted.
+
+```text
+TEXT_FORMAT_FAILURE = up to 3 rewrites, then a mechanical repair and inclusion (RC-98, user decision)
+CONTENT_FAILURE = unchanged
+```
+
 ### Shared production workflow
 
 正式 application composition 的唯一 owner 為 `ReportApplication`，其唯一正式
@@ -8190,7 +8240,8 @@ Validator 只檢查：
 * event population and metadata integrity
 * DORTS implication boundary
 
-每 Event 最多一次 semantic correction。
+每 Event 最多一次 semantic correction；只有文字格式失敗時最多改寫三次，仍不合格則由 Validator 機械修補後
+收入（RC-98，§A.79）。
 
 已 PASS Event 不得因其他 Event 失敗而重新生成。
 
@@ -8329,7 +8380,8 @@ change metadata, `event_id`, event population, upstream decisions, or Ordering.
 The corrected block must pass structural validation and receive one fresh
 semantic-helper call. The maximum is one Writer drafting call, two
 semantic-helper calls, and one correction per event, each with at most one
-counted RC-6 transport retry.
+counted RC-6 transport retry; for text-format failures (RC-98, section A.79) it
+is three corrections and five semantic-helper calls.
 PASS events are never regenerated; semantic validation calls are not Writer
 retries.
 
@@ -8346,7 +8398,8 @@ event-level `TechnicalGap` as well.
 A well-formed proposal containing `UNSUPPORTED`, `UNCERTAIN`,
 `NOT_TRADITIONAL_CHINESE`, or language `UNCERTAIN` is an event-level semantic
 failure. It may receive at most one eligible correction; persistent failure
-excludes only that event. Other PASS events retain their authoritative
+excludes only that event, except that a failure of text format alone follows
+RC-98 (section A.79). Other PASS events retain their authoritative
 references and relative order.
 
 ## R. Report / Delivery

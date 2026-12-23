@@ -5,10 +5,16 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field as dataclass_field
 from enum import StrEnum
-import re
 from typing import Any, Protocol
 
 from .evidence_sentences import EvidenceSentence, resolve_sentence_ids, segment_evidence_sentences
+from .language_format import (
+    headline_decorations,
+    mixed_script_words,
+    repair_headline_decorations,
+    repair_mixed_script,
+    source_names,
+)
 from .quantities import checked_quantities, is_grounded, stated_quantities
 from .contracts import (
     SemanticProviderConfigurationFailure,
@@ -22,32 +28,25 @@ from .report_workflow import ReportWorkflowResult
 from .writer import WriterFailure, WriterReportBlock
 
 
-_HANGUL = "가-힣ᄀ-ᇿ㄰-㆏"
-_HAN = "㐀-鿿豈-﫿"
-_MIXED_WORD = re.compile(rf"[{_HAN}]{{0,4}}[{_HANGUL}]+[{_HAN}]{{1,4}}|[{_HAN}]{{1,4}}[{_HANGUL}]+")
+# RC-20, RC-24: the deterministic text-format checks live in language_format.
+_mixed_script_words = mixed_script_words
+_headline_decorations = headline_decorations
+
+# RC-98 (section A.79): Validator-directed rewrites of one event, the one
+# semantic correction included. Only a text-format failure gets the second and
+# third; any other failure still gets one.
+MAX_LANGUAGE_FORMAT_REWRITES = 3
 
 
-def _mixed_script_words(text: str) -> list[str]:
-    """Words in which Korean letters and Chinese characters are fused."""
+def _is_language_format(reason: str) -> bool:
+    """A failure of the text's language or format, never of its content."""
 
-    return _MIXED_WORD.findall(text)
-
-
-# RC-24: a headline is plain text naming the event. Sections are assembled by
-# Python, so a bracketed or bar-separated label prefix (【營運政策】, [營運政策],
-# 重大事故｜) or an emoji/pictograph is never part of a valid headline.
-_HEADLINE_LABEL = re.compile(r"^\s*(?:[【\[［〔][^】\]］〕]{1,12}[】\]］〕]|[^｜|]{1,12}[｜|])")
-_PICTOGRAPH = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]")
+    return reason.startswith("language_") or reason == "format_headline_label"
 
 
-def _headline_decorations(headline: str) -> list[str]:
-    """Label prefixes and pictographs a headline must not contain."""
+def _only_language_format(reasons: tuple[str, ...]) -> bool:
+    return bool(reasons) and all(map(_is_language_format, reasons))
 
-    found = _PICTOGRAPH.findall(headline)
-    label = _HEADLINE_LABEL.match(_PICTOGRAPH.sub("", headline))
-    if label:
-        found.append(label.group().strip())
-    return found
 
 class ValidationLanguageAssessment(StrEnum):
     TRADITIONAL_CHINESE = "TRADITIONAL_CHINESE"
@@ -419,6 +418,26 @@ class ValidationEventFailure:
     corrected: bool = False
 
 
+class LanguageFormatOutcome(StrEnum):
+    """How an event with a text-format failure ended (RC-98)."""
+
+    REWRITTEN = "REWRITTEN"  # a Writer rewrite passed
+    KEPT_AT_LIMIT = "KEPT_AT_LIMIT"  # included after the mechanical repair
+    EXCLUDED = "EXCLUDED"  # another failure or a technical gap left it out
+
+
+@dataclass(frozen=True, slots=True)
+class LanguageFormatRecord:
+    """Observation only: one event's text-format failure and its outcome."""
+
+    event_id: str
+    source_title: str
+    reasons: tuple[str, ...]
+    words: tuple[str, ...]
+    rewrites: int
+    outcome: LanguageFormatOutcome
+
+
 @dataclass(frozen=True, slots=True)
 class ValidatedReportEvent:
     """One Validation-PASS event retaining exact upstream references."""
@@ -441,6 +460,8 @@ class ValidationResult:
     passed: tuple[ValidatedReportEvent, ...]
     failed: tuple[ValidationEventFailure, ...] = ()
     correction_calls: int = 0
+    # RC-98: observation only, never read back by any decision.
+    language_format: tuple[LanguageFormatRecord, ...] = ()
 
     def __post_init__(self) -> None:
         for field_name, expected_type in (
@@ -533,9 +554,9 @@ class Validator:
         passed: list[ValidatedReportEvent] = []
         failed: list[ValidationEventFailure] = []
         correction_calls = 0
-        for result, metadata, initial_block in zip(ordered_results, formal_metadata, writer_blocks, strict=True):
-            self._validate_event_boundary(result, metadata, initial_block)
-            block = initial_block
+        language_format: list[LanguageFormatRecord] = []
+        for result, metadata, block in zip(ordered_results, formal_metadata, writer_blocks, strict=True):
+            self._validate_event_boundary(result, metadata, block)
             event_id = result.event_group.event_id
             try:
                 reasons, feedback = self._semantic_assessment(result, block)
@@ -544,10 +565,24 @@ class Validator:
                     raise
                 on_event_technical_gap(self._technical_gap(event_id, failure))
                 continue
-            corrected = False
-            if reasons and self._correction_provider is not None:
-                correction_calls += 1
-                corrected = True
+            rewrites = 0
+            gap: BaseException | None = None
+            seen_reasons: dict[str, None] = {}
+            seen_words: dict[str, None] = {}
+            # RC-98: the last block whose only failures were text format; at the
+            # limit it is repaired mechanically instead of losing the event.
+            format_block: WriterReportBlock | None = None
+            while reasons:
+                format_reasons = tuple(filter(_is_language_format, reasons))
+                seen_reasons.update(dict.fromkeys(format_reasons))
+                if format_reasons:
+                    seen_words.update(dict.fromkeys(self._format_words(block)))
+                if _only_language_format(reasons):
+                    format_block = block
+                limit = MAX_LANGUAGE_FORMAT_REWRITES if _only_language_format(reasons) else 1
+                if self._correction_provider is None or rewrites >= limit:
+                    break
+                rewrites += 1
                 try:
                     # The Writer receives the unit-level findings, so it can
                     # remove or fix exactly the unsupported statements.
@@ -555,28 +590,83 @@ class Validator:
                     if not isinstance(block, WriterReportBlock):
                         raise TypeError("correction provider must return WriterReportBlock")
                     self._validate_event_boundary(result, metadata, block)
-                    reasons, _ = self._semantic_assessment(result, block)
+                    reasons, feedback = self._semantic_assessment(result, block)
                 except (SemanticProviderTechnicalFailure, ValidationStageFailure, ProposalContractViolation, WriterFailure) as failure:
                     # A failed correction attempt is a technical gap for this
                     # event only; the initial block was already bounded.
-                    if on_event_technical_gap is None:
-                        if isinstance(failure, ValidationStageFailure):
-                            raise
-                        raise ValidationStageFailure(
-                            ValidationStageFailureReason.CORRECTION_FAILURE, event_id=event_id
-                        ) from None
-                    on_event_technical_gap(self._technical_gap(event_id, failure, correction=True))
-                    continue
+                    gap = failure
+                    break
                 except Exception:
                     raise ValidationStageFailure(
                         ValidationStageFailureReason.CORRECTION_FAILURE,
                         event_id=event_id,
                     ) from None
-            if reasons:
-                failed.append(ValidationEventFailure(result.event_group.event_id, reasons, corrected))
+            correction_calls += rewrites
+            kept = False
+            if rewrites and (reasons or gap is not None) and format_block is not None:
+                # RC-98 (user decision): an event is never lost for its text
+                # format alone. The repaired text takes the same full check, so
+                # a content failure still excludes the event.
+                repaired = self._repair_format(result, format_block)
+                try:
+                    # An unchanged block's content was already checked; a text
+                    # the repair cannot clean never had its content checked and
+                    # is not included.
+                    final_reasons = () if repaired == format_block else self._semantic_reasons(result, repaired)
+                    if not self._format_words(repaired):
+                        final_reasons = tuple(item for item in final_reasons if not _is_language_format(item))
+                    elif not final_reasons:
+                        final_reasons = reasons or ("format_headline_label",)
+                except (SemanticProviderTechnicalFailure, ValidationStageFailure) as failure:
+                    gap = failure
+                else:
+                    gap, reasons, block, kept = None, final_reasons, repaired, not final_reasons
+            if gap is not None:
+                if on_event_technical_gap is None:
+                    if isinstance(gap, ValidationStageFailure):
+                        raise gap
+                    raise ValidationStageFailure(
+                        ValidationStageFailureReason.CORRECTION_FAILURE, event_id=event_id
+                    ) from None
+                on_event_technical_gap(self._technical_gap(event_id, gap, correction=True))
+            elif reasons:
+                failed.append(ValidationEventFailure(event_id, reasons, rewrites > 0))
             else:
                 passed.append(ValidatedReportEvent(result, metadata, block))
-        return ValidationResult(ordered_results, formal_metadata, tuple(passed), tuple(failed), correction_calls)
+            if seen_reasons:
+                if gap is not None or reasons:
+                    outcome = LanguageFormatOutcome.EXCLUDED
+                else:
+                    outcome = LanguageFormatOutcome.KEPT_AT_LIMIT if kept else LanguageFormatOutcome.REWRITTEN
+                language_format.append(
+                    LanguageFormatRecord(
+                        event_id, self._canonical_record(result).candidate.title,
+                        tuple(seen_reasons), tuple(seen_words), rewrites, outcome,
+                    )
+                )
+        return ValidationResult(
+            ordered_results, formal_metadata, tuple(passed), tuple(failed), correction_calls, tuple(language_format)
+        )
+
+    @staticmethod
+    def _canonical_record(result: ReportWorkflowResult) -> Any:
+        canonical_id = result.event_group.canonical_candidate_id
+        return next(record for record in result.member_records if record.candidate.candidate_id == canonical_id)
+
+    def _format_words(self, block: WriterReportBlock) -> list[str]:
+        """The exact text the deterministic format checks rejected."""
+
+        return [
+            word for field_name in self._FIELD_NAMES for word in _mixed_script_words(getattr(block, field_name.value))
+        ] + _headline_decorations(block.headline)
+
+    def _repair_format(self, result: ReportWorkflowResult, block: WriterReportBlock) -> WriterReportBlock:
+        """Mechanically remove fused words and headline labels; rewrites nothing else."""
+
+        evidence = self._canonical_record(result).evidence.substantive_content
+        texts = {name.value: repair_mixed_script(getattr(block, name.value), evidence) for name in self._FIELD_NAMES}
+        texts["headline"] = repair_headline_decorations(texts["headline"])
+        return WriterReportBlock(block.event_id, **texts)
 
     @staticmethod
     def _require_tuple(values: object, item_type: type[Any], name: str) -> tuple[Any, ...]:
@@ -714,7 +804,7 @@ class Validator:
                 tuple(
                     [
                         f"{field_name.value}: '{word}' mixes Korean and Chinese characters; use the established "
-                        "Traditional Chinese name or the complete original name"
+                        "Traditional Chinese name or the complete original name" + self._source_name_hint(word, request)
                         for field_name, word in mixed
                     ]
                     + [
@@ -758,6 +848,19 @@ class Validator:
                         event_id=request.event_id,
                     )
         return tuple(dict.fromkeys(reasons)), tuple(dict.fromkeys(feedback))
+
+    @staticmethod
+    def _source_name_hint(word: str, request: ValidationSemanticRequest) -> str:
+        """RC-98: tell the Writer how the Evidence itself writes the name."""
+
+        names = {
+            name: None
+            for source in request.evidence_sources
+            for name in source_names(word, source.substantive_content).values()
+        }
+        if not names:
+            return ""
+        return " set off with 「」; the evidence writes: " + ", ".join(f"'{name}'" for name in names)
 
     def _call_semantic_provider(self, request: ValidationSemanticRequest) -> ValidationSemanticProposal:
         self.semantic_call_count += 1
@@ -855,6 +958,9 @@ __all__ = [
     "ValidationSemanticProposal",
     "ValidationSemanticProposalProvider",
     "ValidationEventFailure",
+    "LanguageFormatOutcome",
+    "LanguageFormatRecord",
+    "MAX_LANGUAGE_FORMAT_REWRITES",
     "ValidatedReportEvent",
     "ValidationResult",
     "CorrectionProvider",

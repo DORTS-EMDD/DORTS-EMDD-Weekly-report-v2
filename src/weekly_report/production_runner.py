@@ -13,6 +13,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from enum import StrEnum
+import json
 import os
 import time
 from types import MappingProxyType
@@ -78,7 +79,7 @@ from .search_executor import SEARCH_PACING_SECONDS, SEARCH_RATE_LIMIT_RETRY_SECO
 from .search_planner import SearchPlanner, plan_for_period
 from .temporal_rule import TemporalRule
 from .writer import ReportWriter
-from .validator import Validator
+from .validator import LanguageFormatOutcome, LanguageFormatRecord, Validator
 
 
 PRODUCTION_METADATA_MODEL = "GPT-OSS-120B"
@@ -421,6 +422,9 @@ class ProductionRunResult:
     # email_operations_mode, blocklist_removed / blocklist_substituted; empty
     # when no report was assembled. Observation only.
     report_filters: Mapping[str, Any] = field(default_factory=dict)
+    # RC-98 (section A.79): events whose text format failed validation; None when
+    # Validation did not run. Observation only.
+    language_format: tuple[LanguageFormatRecord, ...] | None = None
     # RC-96 (section A.77): local output files that could not be written
     # (OUTPUT:ExceptionType); set by the CLI after the run, never a delivery fact.
     output_failures: tuple[str, ...] = ()
@@ -543,6 +547,11 @@ class ProductionRunResult:
         ):
             raise ValueError("report_filters must contain the RC-94 counts and the email operations mode")
         object.__setattr__(self, "report_filters", MappingProxyType(filters))
+        if self.language_format is not None:
+            records = tuple(self.language_format)
+            if any(not isinstance(item, LanguageFormatRecord) for item in records):
+                raise TypeError("language_format must contain LanguageFormatRecord values")
+            object.__setattr__(self, "language_format", records)
         output_failures = tuple(self.output_failures)
         if any(not isinstance(item, str) or not item.strip() for item in output_failures):
             raise ValueError("output_failures must contain non-empty strings")
@@ -670,6 +679,13 @@ class ProductionRunResult:
             # RC-94: "operations_em_kept=N operations_em_dropped=M
             # email_operations_mode=... blocklist_removed=N blocklist_substituted=M".
             parts.extend(f"{key}={self.report_filters[key]}" for key in REPORT_FILTER_KEYS)
+        if self.language_format is not None:
+            # RC-98: events sent back for their text format; of these, the ones
+            # kept after the mechanical repair and the ones still left out.
+            outcomes = [item.outcome for item in self.language_format]
+            parts.append(f"language_format_rewritten={sum(item.rewrites > 0 for item in self.language_format)}")
+            parts.append(f"language_format_kept_at_limit={outcomes.count(LanguageFormatOutcome.KEPT_AT_LIMIT)}")
+            parts.append(f"language_format_excluded={outcomes.count(LanguageFormatOutcome.EXCLUDED)}")
         if self.evidence_ready_count is not None:
             parts.append(f"evidence_ready={self.evidence_ready_count}")
             parts.append(f"evidence_rejected={self.evidence_rejected_count or 0}")
@@ -717,6 +733,23 @@ class ProductionRunResult:
         if self.event_identity_python_candidates:
             parts.append(f"event_identity_python_candidates={_format_distribution(self.event_identity_python_candidates)}")
         return " ".join(parts)
+
+    def language_format_lines(self) -> tuple[str, ...]:
+        """RC-98: one job-log line per event whose text format failed validation."""
+
+        return tuple(
+            "LANGUAGE_FORMAT " + json.dumps(
+                {
+                    "outcome": item.outcome.value,
+                    "rewrites": item.rewrites,
+                    "title": item.source_title,
+                    "reasons": item.reasons,
+                    "words": item.words,
+                },
+                ensure_ascii=False,
+            )
+            for item in self.language_format or ()
+        )
 
 
 REPORT_FILTER_KEYS = (
@@ -1003,9 +1036,9 @@ class ProductionRunner:
         validation_provider = build_maiagent_validation_provider(transport=transport, environ=values)
         if writer is None or validation_provider is None:
             raise ProductionConfigurationError("Writer and Validator configuration is unavailable")
-        # One Validator-directed correction per event (contract section Q)
-        # uses the same Writer with unit-level findings; it is never a
-        # transport retry.
+        # Validator-directed corrections (contract section Q: one per event,
+        # up to three for text format alone, RC-98) use the same Writer with
+        # unit-level findings; they are never transport retries.
         validator = Validator(correction_provider=writer.correct, semantic_provider=validation_provider)
         delivery, recipient = _delivery_configuration(values)
         application = build_report_application(
@@ -1258,6 +1291,9 @@ class ProductionRunner:
         if isinstance(link_safety, LinkSafetyResult):
             diagnostic_fields["link_safety"] = link_safety.projection()
         diagnostic_fields["report_filters"] = report_filter_counts(result)
+        diagnostic_fields["language_format"] = getattr(
+            getattr(result, "validation_result", None), "language_format", None
+        )
         # RC-93: an UNCHECKED link safety result is fail open (the report is
         # delivered unchanged) and a disclosed gap of the run, never a failure.
         link_safety_unchecked = isinstance(link_safety, LinkSafetyResult) and not link_safety.checked

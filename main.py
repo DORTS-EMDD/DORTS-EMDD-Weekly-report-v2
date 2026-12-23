@@ -88,6 +88,8 @@ def _main(argv: list[str] | None = None, trace=None) -> int:
             period_end=args.period_end,
         )
     print(result.summary(), flush=True)
+    for line in getattr(result, "language_format_lines", tuple)():
+        print(line, flush=True)
     delivery = getattr(result, "delivery_result", None)
     delivery_status = None if delivery is None else delivery.status.value
     if args.output_dir is not None:
