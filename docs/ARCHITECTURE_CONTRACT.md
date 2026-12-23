@@ -5189,6 +5189,9 @@ LINK_SAFETY_FOOTER = none (RC-97, user decision)
 
 ### A.79 RC-98 An event is never lost for the text format of its prose alone (2026-12-23, user decision)
 
+**Narrowed by RC-99 (section A.80): a field the helper finds not to be
+Traditional Chinese (`language_<field>`) is never repaired or included.**
+
 Finding. Run 50676612548 (2026-12-14..20) left out two reportable E&M events
 because the Writer's headline (and one summary) still held a word fusing Korean
 letters with Chinese characters after the one correction. The correction named
@@ -5235,6 +5238,33 @@ Tests: `tests/test_language_format_rc98.py`. Not Live-accepted.
 ```text
 TEXT_FORMAT_FAILURE = up to 3 rewrites, then a mechanical repair and inclusion (RC-98, user decision)
 CONTENT_FAILURE = unchanged
+```
+
+### A.80 RC-99 A field not in Traditional Chinese still excludes the event (2026-12-23, user decision)
+
+RC-98 counted the helper's language verdict as a text format failure, so an
+event whose whole field stayed in another language or in simplified characters
+could be included after the rewrites. The user rejected that.
+
+* **Whole-field verdict:** `language_headline`, `language_factual_summary`,
+  `language_taipei_insight` (the helper's `NOT_TRADITIONAL_CHINESE` or
+  `UNCERTAIN`). Up to three rewrites as before; if the last judged block still
+  has one, the event is left out. No mechanical repair.
+* **Repairable:** `language_headline_mixed_script`,
+  `language_factual_summary_mixed_script`,
+  `language_taipei_insight_mixed_script`, `format_headline_label`. Unchanged:
+  repaired at the limit and included if the repaired block passes the full
+  check. A whole-field verdict on the repaired block leaves the event out (this
+  replaces RC-98's "a language verdict alone does not").
+* Both count in `language_format_excluded=` when left out, and the job log's
+  `LANGUAGE_FORMAT` line gives the source title and reason codes.
+* Events without a text-format failure are unchanged.
+
+Tests: `tests/test_language_format_rc98.py`. Not Live-accepted.
+
+```text
+LANGUAGE_VERDICT_AT_LIMIT = excluded (RC-99, user decision)
+MIXED_SCRIPT_OR_LABEL_AT_LIMIT = mechanical repair and inclusion (RC-98)
 ```
 
 ### Shared production workflow
@@ -8240,8 +8270,8 @@ Validator 只檢查：
 * event population and metadata integrity
 * DORTS implication boundary
 
-每 Event 最多一次 semantic correction；只有文字格式失敗時最多改寫三次，仍不合格則由 Validator 機械修補後
-收入（RC-98，§A.79）。
+每 Event 最多一次 semantic correction；只有文字格式失敗時最多改寫三次（RC-98，§A.79），仍不合格時韓漢黏連與
+標籤類由 Validator 機械修補後收入，整欄非繁體中文者排除（RC-99，§A.80）。
 
 已 PASS Event 不得因其他 Event 失敗而重新生成。
 
@@ -8399,7 +8429,7 @@ A well-formed proposal containing `UNSUPPORTED`, `UNCERTAIN`,
 `NOT_TRADITIONAL_CHINESE`, or language `UNCERTAIN` is an event-level semantic
 failure. It may receive at most one eligible correction; persistent failure
 excludes only that event, except that a failure of text format alone follows
-RC-98 (section A.79). Other PASS events retain their authoritative
+RC-98 (section A.79) as narrowed by RC-99 (section A.80). Other PASS events retain their authoritative
 references and relative order.
 
 ## R. Report / Delivery

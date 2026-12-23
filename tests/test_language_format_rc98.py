@@ -1,4 +1,4 @@
-"""RC-98 (section A.79): an event is never lost for the text format of its prose alone."""
+"""RC-98, RC-99 (sections A.79, A.80): what happens to a text-format failure at the rewrite limit."""
 
 from __future__ import annotations
 
@@ -149,13 +149,44 @@ def test_an_amount_the_source_does_not_state_is_still_excluded():
     assert outcome.correction_calls == 1
 
 
+@pytest.mark.parametrize("field", ["headline", "factual_summary", "taipei_insight"])
 @pytest.mark.parametrize("assessment", ["NOT_TRADITIONAL_CHINESE", "UNCERTAIN"])
-def test_a_language_verdict_alone_never_loses_the_event(assessment):
-    provider = lambda request: _proposal(request, language_overrides={"headline": assessment})
+def test_a_whole_field_not_in_traditional_chinese_is_excluded_after_the_rewrites(field, assessment):
+    provider = lambda request: _proposal(request, language_overrides={field: assessment})
     block = WriterReportBlock("E1", "「푸른로보틱스」簽約", SUMMARY, INSIGHT)
     outcome = _validate(_event("E1", PUREUN, PUREUN_EVIDENCE), block, lambda _r, b, _f: b, provider)
-    assert (outcome.passed[0].block, outcome.correction_calls) == (block, 3)
-    assert outcome.language_format[0].reasons == ("language_headline",)
+    assert (outcome.passed, outcome.correction_calls) == ((), 3)
+    assert outcome.failed[0].reasons == (f"language_{field}",)
+    record, = outcome.language_format
+    assert (record.outcome, record.source_title, record.reasons) == (
+        LanguageFormatOutcome.EXCLUDED, PUREUN, (f"language_{field}",),
+    )
+
+
+def _verdict(request):
+    return _proposal(request, language_overrides={"factual_summary": "NOT_TRADITIONAL_CHINESE"})
+
+
+@pytest.mark.parametrize("repaired_text_is_first_judged_at_the_limit", [True, False])
+def test_a_verdict_is_never_repaired_away(repaired_text_is_first_judged_at_the_limit):
+    # Either every draft is fused (the helper first sees the repaired text) or a
+    # later rewrite is clean Korean-free text the helper rejects as a whole.
+    drafts = []
+
+    def correct(_result, block, _feedback):
+        drafts.append(1)
+        if repaired_text_is_first_judged_at_the_limit or len(drafts) < 3:
+            return replace(block, headline=PUREUN_BAD)
+        return replace(block, headline="車站設備契約")
+
+    outcome = _validate(
+        _event("E1", PUREUN, PUREUN_EVIDENCE), WriterReportBlock("E1", PUREUN_BAD, SUMMARY, INSIGHT), correct, _verdict
+    )
+    assert (outcome.passed, len(drafts)) == ((), 3)
+    assert "language_factual_summary" in outcome.failed[0].reasons
+    record, = outcome.language_format
+    assert record.outcome is LanguageFormatOutcome.EXCLUDED
+    assert "language_headline_mixed_script" in record.reasons
 
 
 def test_a_headline_label_is_removed_at_the_limit():

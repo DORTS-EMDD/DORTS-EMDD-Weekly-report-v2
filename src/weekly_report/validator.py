@@ -44,6 +44,16 @@ def _is_language_format(reason: str) -> bool:
     return reason.startswith("language_") or reason == "format_headline_label"
 
 
+def _is_mechanically_repairable(reason: str) -> bool:
+    """RC-99: the failures the deterministic checks find and Python can repair.
+
+    The other text-format reasons are the helper's verdict that a whole field is
+    not Traditional Chinese; an event still failing one is never included.
+    """
+
+    return reason.endswith("_mixed_script") or reason == "format_headline_label"
+
+
 def _only_language_format(reasons: tuple[str, ...]) -> bool:
     return bool(reasons) and all(map(_is_language_format, reasons))
 
@@ -569,15 +579,15 @@ class Validator:
             gap: BaseException | None = None
             seen_reasons: dict[str, None] = {}
             seen_words: dict[str, None] = {}
-            # RC-98: the last block whose only failures were text format; at the
-            # limit it is repaired mechanically instead of losing the event.
+            # RC-98, RC-99: the last block whose only failures Python can repair;
+            # at the limit it is repaired instead of losing the event.
             format_block: WriterReportBlock | None = None
             while reasons:
                 format_reasons = tuple(filter(_is_language_format, reasons))
                 seen_reasons.update(dict.fromkeys(format_reasons))
                 if format_reasons:
                     seen_words.update(dict.fromkeys(self._format_words(block)))
-                if _only_language_format(reasons):
+                if reasons and all(map(_is_mechanically_repairable, reasons)):
                     format_block = block
                 limit = MAX_LANGUAGE_FORMAT_REWRITES if _only_language_format(reasons) else 1
                 if self._correction_provider is None or rewrites >= limit:
@@ -603,20 +613,20 @@ class Validator:
                     ) from None
             correction_calls += rewrites
             kept = False
-            if rewrites and (reasons or gap is not None) and format_block is not None:
-                # RC-98 (user decision): an event is never lost for its text
-                # format alone. The repaired text takes the same full check, so
-                # a content failure still excludes the event.
+            # RC-99 (user decision): no repair when the last judged block still
+            # has a field the helper found not to be Traditional Chinese.
+            verdict = any(
+                _is_language_format(item) and not _is_mechanically_repairable(item) for item in reasons
+            )
+            if rewrites and (reasons or gap is not None) and format_block is not None and not verdict:
+                # RC-98 (user decision): an event is not lost for a repairable
+                # text format alone. The repaired text takes the same full check,
+                # so a content failure or a language verdict excludes the event.
                 repaired = self._repair_format(result, format_block)
                 try:
-                    # An unchanged block's content was already checked; a text
-                    # the repair cannot clean never had its content checked and
-                    # is not included.
-                    final_reasons = () if repaired == format_block else self._semantic_reasons(result, repaired)
-                    if not self._format_words(repaired):
-                        final_reasons = tuple(item for item in final_reasons if not _is_language_format(item))
-                    elif not final_reasons:
-                        final_reasons = reasons or ("format_headline_label",)
+                    # A text the repair cannot clean fails these deterministic
+                    # checks again and is not included.
+                    final_reasons = self._semantic_reasons(result, repaired)
                 except (SemanticProviderTechnicalFailure, ValidationStageFailure) as failure:
                     gap = failure
                 else:
